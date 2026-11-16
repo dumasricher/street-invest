@@ -1,0 +1,44 @@
+\documentclass{article}
+
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage[backend = biber, style = authoryear, natbib]{biblatex}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{hyperref}
+
+\geometry{letterpaper}
+\pagestyle{fancy}
+
+\title{Project Proposal: The effect of street pedestrianization on local investments}
+\author{}
+\date{}
+
+\addbibresource{refs.bib}
+
+\fancyhead[L]{Project Proposal: The effect of street pedestrianization on local investments}
+\fancyhead[R]{}
+\pagenumbering{gobble}
+
+\begin{document}
+
+\section*{Introduction and Motivation}
+
+Cities around the world have undertaken many street renovation projects with the aim of reducing the space allocated to cars, often in favor of alternative modes of transportation. Some regions have even completely restricted access to motorized vehicles, thus creating pedestrian-only streets. While the existing literature indicates that these projects have positive effects on many outcomes, such as air quality, foot traffic, and health, there is little evidence on their effects on local investments in housing and commercial building stock. This is particularly of interest for cities with goals of urban renewal on local commercial streets and in neighborhoods. For this project, I will evaluate the extensive margin of investments (i.e., the number of new buildings and improvements to existing buildings) and the intensive margin of investments (i.e., the amount of money invested in new buildings and improvements to existing buildings).
+
+\section*{Data}
+
+This project aims to evaluate the effect of permanent street pedestrianization projects on local investments in the housing and commercial building stock, using data on Montreal's street-pedestrianization projects, which occurred over many years.
+
+Open-access data on permanent street-pedestrianization projects in Montreal is made available by the City. The dataset includes the project name, year of implementation, project type, and affected street segment, and covers the pedestrianization projects recorded by the City of Montreal.
+
+For investments, I will use open-access data on building permits issued by the City of Montreal since 1992. The dataset includes the type of permit, modifications made to the property, the address, and the type of building use (e.g., residential or commercial). A short description of the project is also included. The amount spent on the project is not included. Therefore, using natural language processing methods, I will construct an estimated measure of the dollar amount spent on each project.
+
+\section*{Methodology}
+To evaluate the effect of permanent street pedestrianization projects over time, I will use a matched difference-in-differences approach, with the treatment group consisting of street segments that underwent permanent pedestrianization and the control group consisting of street segments similar to the treated streets that did not undergo pedestrianization. Following the approach of \textcite{pollmann_causal_2026}, I will use a machine learning algorithm (CNN) to find candidate streets for the control group based on observable covariates. Treatment streets will then be matched one-to-one with control street candidates. This method is also used by \textcite{abbiasov_pedestrianization_nodate} to evaluate the effect of street pedestrianization on visits to local businesses in New York City. There are two outcomes of interest: the number of permits and estimated investment intensity, measured in estimated dollars. I will also investigate possible heterogeneity in treatment effects between building types and by distance from the pedestrianized street (i.e., spillover effects).
+
+\printbibliography[]
+
+\end{document}

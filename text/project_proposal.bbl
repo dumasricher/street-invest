@@ -1,0 +1,119 @@
+% $ biblatex auxiliary file $
+% $ biblatex bbl format version 3.3 $
+% Do not modify the above lines!
+%
+% This is an auxiliary file used by the 'biblatex' package.
+% This file may safely be deleted. It will be recreated by
+% biber as required.
+%
+\begingroup
+\makeatletter
+\@ifundefined{ver@biblatex.sty}
+  {\@latex@error
+     {Missing 'biblatex' package}
+     {The bibliography requires the 'biblatex' package.}
+      \aftergroup\endinput}
+  {}
+\endgroup
+
+
+\refsection{0}
+  \datalist[entry]{nyt/global//global/global/global}
+    \entry{abbiasov_pedestrianization_nodate}{article}{}{}
+      \name{author}{3}{}{%
+        {{un=0,uniquepart=base,hash=a1c8876ec30e8544e9bd876c6a82db9b}{%
+           family={Abbiasov},
+           familyi={A\bibinitperiod},
+           given={Timur},
+           giveni={T\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=4a1a6ad5cb28b0ac7984c9ee530462a8}{%
+           family={Bamford},
+           familyi={B\bibinitperiod},
+           given={Iain},
+           giveni={I\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=c7693ad296da20dac60384e748cde570}{%
+           family={Warnes},
+           familyi={W\bibinitperiod},
+           given={Pablo},
+           giveni={P\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \strng{fullhash}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \strng{fullhashraw}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \strng{bibnamehash}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \strng{authorbibnamehash}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \strng{authornamehash}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \strng{authorfullhash}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \strng{authorfullhashraw}{8de5ceb54e0e67b7c1b90f7f0541e10a}
+      \field{sortinit}{A}
+      \field{sortinithash}{2f401846e2029bad6b3ecc16d50031e2}
+      \field{labeldatesource}{nodate}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{There are significant debates in urban planning on the use of road space in cities. Should (some) streets be pedestrianized? Critics suggest closing streets to vehicles can harm local businesses by reducing access. The effect of pedestrianization on business visits has been difficult to assess due to the lack of an appropriate experiment and lack of systematic data on foot traffic. We examine a unique recent experiment, New York City’s Open Streets program, which closed hundreds of street segments to cars, and utilize new anonymized cellphone geodata to measure visits to businesses. Using a spatial difference-in-difference design in which sites for counterfactual candidates for treatment are selected using convolutional neural networks, we find that an opening of an open street results in a 9\% higher number of visits to businesses located on that street, contradicting critics’ predictions. We find a more pronounced 12\% increase in visits in neighborhoods with a low share of the workplace population. Analysis by industry reveals that restaurants, bars and amusement \& recreation establishments are the most likely to benefit from the program. We also find evidence of positive spillover effects to neighboring streets.}
+      \field{langid}{english}
+      \field{title}{Pedestrianization and Business Visits: Evidence from {NYC} Open Streets}
+      \verb{file}
+      \verb PDF:/Users/alexandredumas-richer/Zotero/storage/PXH9DS6L/Abbiasov et al. - Pedestrianization and Business Visits Evidence from NYC Open Streets.pdf:application/pdf
+      \endverb
+      \warn{\item article entry 'abbiasov_pedestrianization_nodate' (refs.bib): Invalid format 'forthcoming' of date field 'date' - ignoring}
+    \endentry
+    \entry{pollmann_causal_2026}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=23857a9d43761df6c333e4a66a50dd30}{%
+           family={Pollmann},
+           familyi={P\bibinitperiod},
+           given={Michael},
+           giveni={M\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{23857a9d43761df6c333e4a66a50dd30}
+      \strng{fullhash}{23857a9d43761df6c333e4a66a50dd30}
+      \strng{fullhashraw}{23857a9d43761df6c333e4a66a50dd30}
+      \strng{bibnamehash}{23857a9d43761df6c333e4a66a50dd30}
+      \strng{authorbibnamehash}{23857a9d43761df6c333e4a66a50dd30}
+      \strng{authornamehash}{23857a9d43761df6c333e4a66a50dd30}
+      \strng{authorfullhash}{23857a9d43761df6c333e4a66a50dd30}
+      \strng{authorfullhashraw}{23857a9d43761df6c333e4a66a50dd30}
+      \field{sortinit}{P}
+      \field{sortinithash}{ff3bcf24f47321b42cb156c2cc8a8422}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{Many events and policies (treatments) occur at specific spatial locations, with researchers interested in their effects on nearby units. I approach the spatial treatment setting from an experimental perspective: What ideal experiment would we design to estimate the causal effects of spatial treatments? This perspective motivates a comparison between units near realized treatment locations and units near counterfactual (unrealized) candidate locations, which differs from current empirical practice. I derive design-based standard errors that are straightforward to compute. For observational data, I propose machine learning methods to find counterfactual candidate locations when observable characteristics, rather than potential outcomes, determine treatment probabilities. To accommodate methods for high-dimensional data in the theory, I extend a double machine learning result to the design-based framework with spatial correlations. I apply the proposed methods to study the causal effects of grocery stores on foot traffic to nearby businesses during {COVID}-19 shelter-in-place policies, finding a large positive effect at very short distances, with no effect at larger distances.}
+      \field{issn}{1468-0262}
+      \field{journaltitle}{Econometrica}
+      \field{langid}{english}
+      \field{number}{5}
+      \field{title}{Causal Inference for Spatial Treatments}
+      \field{urlday}{10}
+      \field{urlmonth}{11}
+      \field{urlyear}{2026}
+      \field{volume}{94}
+      \field{year}{2026}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{1529\bibrangedash 1561}
+      \range{pages}{33}
+      \verb{doi}
+      \verb 10.3982/ECTA21571
+      \endverb
+      \verb{file}
+      \verb Full Text PDF:/Users/alexandredumas-richer/Zotero/storage/E3M4CD82/Pollmann - 2026 - Causal Inference for Spatial Treatments.pdf:application/pdf;Snapshot:/Users/alexandredumas-richer/Zotero/storage/SKH7C4Y3/ECTA21571.html:text/html
+      \endverb
+      \verb{urlraw}
+      \verb https://onlinelibrary.wiley.com/doi/abs/10.3982/ECTA21571
+      \endverb
+      \verb{url}
+      \verb https://onlinelibrary.wiley.com/doi/abs/10.3982/ECTA21571
+      \endverb
+      \keyw{Causal inference,convolutional neural networks,design-based,ideal experiment,machine learning,spatial treatments}
+    \endentry
+  \enddatalist
+\endrefsection
+\endinput
+
