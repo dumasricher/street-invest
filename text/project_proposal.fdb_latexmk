@@ -1,13 +1,17 @@
 # Fdb version 4
-["biber project_proposal"] 1794798864.05071 "project_proposal.bcf" "project_proposal.bbl" "project_proposal" 1794799835.11484 0
-  "project_proposal.bcf" 1794799835.01677 108760 98db899a041764d6f704e76dc6bb1c51 "pdflatex"
+["biber project_proposal"] 0 "project_proposal.bcf" "project_proposal.bbl" "project_proposal" 1794886409.0365 -1
+  "project_proposal.bcf" 1794886408.90931 108760 98db899a041764d6f704e76dc6bb1c51 "pdflatex"
   "refs.bib" 1794798861.37756 3636 2f73e1770937198dda736d3cded9148a ""
   (generated)
   "project_proposal.bbl"
   "project_proposal.blg"
   (rewritten before read)
-["pdflatex"] 1794799833.28195 "/Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text/project_proposal.tex" "project_proposal.pdf" "project_proposal" 1794799835.11546 0
-  "/Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text/project_proposal.tex" 1794799824.66006 3763 f3fe804d256b64c94e3765fd602779c1 ""
+["pdflatex"] 1794886407.02703 "/Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text/project_proposal.tex" "project_proposal.pdf" "project_proposal" 1794886409.03721 0
+  "/Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text/project_proposal.tex" 1794886406.73941 6067 7b74536f3ea7dd7c65b879f1f7e649f5 ""
+  "/Users/alexandredumas-richer/Library/texlive/2026/texmf-var/fonts/pk/ljfour/public/bbm/bbm10.600pk" 1794162608.39876 6964 e8cb86896b5b258fa5b18ea3994665e5 ""
+  "/Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm10.tfm" 1227036886 560 39fd35b5e4a6aca3672660cc548ba860 ""
+  "/Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm5.tfm" 1227036886 556 9c04e2d7f25768427a52589d484d3199 ""
+  "/Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm7.tfm" 1227036886 560 ab71d518408103034050efd8ebc8a16a ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/amsmath/amsbsy.sty" 1780258940 2222 19e175673ef879f3f232f36ac15767a8 ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/amsmath/amsgen.sty" 1780258940 4173 c36014b45333fb59a0b1c1ba84df10f4 ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/amsmath/amsmath.sty" 1793389839 88003 43ec8826b1b63219465c2c3c37ef96ec ""
@@ -45,7 +49,13 @@
   "/usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmtt10.tfm" 1136768653 768 1321e9409b4137d6fb428ac9dc956269 ""
   "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb" 1248133631 32080 340ef9bf63678554ee606688e7b5339d ""
   "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmcsc10.pfb" 1248133631 32001 6aeea3afe875097b1eb0da29acd61e28 ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb" 1248133631 30251 6afa5cb1d0204815a708a080681d4674 ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb" 1248133631 36299 5f9df58c2139e7edcf37c8fca4bd384d ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb" 1248133631 36281 c355509802a035cadc5f15869451dcee ""
   "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb" 1248133631 35752 024fb6c41858982481f6968b5fc26508 ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb" 1248133631 32762 224316ccc9ad3ca0423a14971cfa7fc1 ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb" 1248133631 32569 5e5ddc8df908dea60932f3c484a54c0d ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb" 1248133631 32716 08e384dc442464e7285e891af9f45947 ""
   "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmti10.pfb" 1248133631 37944 359e864bd06cde3b1cf57bb20757fb06 ""
   "/usr/local/texlive/2026/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt10.pfb" 1248133631 31099 c85edf1dd5b9e826d67c9c7293b6786c ""
   "/usr/local/texlive/2026/texmf-dist/tex/context/base/mkii/supp-pdf.mkii" 1461363279 71627 94eb9990bed73c364d7f53f960cc8c5b ""
@@ -69,6 +79,8 @@
   "/usr/local/texlive/2026/texmf-dist/tex/latex/base/article.cls" 1748806692 20144 b966087dda3b194755eb460d32e2ef75 ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/base/ifthen.sty" 1748806692 5525 1593ca62a2554dd7423fc8a4e5a82125 ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/base/size10.clo" 1748806692 8448 686612a86f0e04f41ea577f5ec7e83d8 ""
+  "/usr/local/texlive/2026/texmf-dist/tex/latex/bbm-macros/bbm.sty" 1191314257 1644 1e0d54b051369c3f457872824cac219f ""
+  "/usr/local/texlive/2026/texmf-dist/tex/latex/bbm-macros/ubbm.fd" 1191314257 2132 62f898e14cad3357133b5cbf57b61c0a ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/epstopdf-pkg/epstopdf-base.sty" 1579991033 13886 d1306dcf79a944f6988e688c1785f9ce ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/etoolbox/etoolbox.sty" 1759437024 46885 8953c67ffba03252c6090aa19568b8ba ""
   "/usr/local/texlive/2026/texmf-dist/tex/latex/graphics-cfg/graphics.cfg" 1465944070 1224 978390e9c2234eab29404bc21b268d1e ""
@@ -94,11 +106,11 @@
   "/usr/local/texlive/2026/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1789414013 5573038 b99aad5e4898a9034e953632f940512b ""
   "/usr/local/texlive/2026/texmf-var/web2c/pdftex/pdflatex.fmt" 1774209607 3636776 dc5fa9b6b1453b9d196cd42edf876004 ""
   "/usr/local/texlive/2026/texmf.cnf" 1774209515 577 648cd9f92f9c0eac486f4c71c85cfbbe ""
-  "project_proposal.aux" 1794799835.01422 731 09870b20b914031c96fdd90d42c42b25 "pdflatex"
+  "project_proposal.aux" 1794886408.90662 731 3f19b0d0b1121d5cf399c29121fb4c37 "pdflatex"
   "project_proposal.bbl" 1794798874.40547 7161 40bfab10fe1e95cce7fe8b88dca47f5a "biber project_proposal"
-  "project_proposal.out" 1794799834.58874 0 d41d8cd98f00b204e9800998ecf8427e "pdflatex"
-  "project_proposal.run.xml" 1794799835.01805 2423 453a520ae276aa4da24a2b62de435e41 "pdflatex"
-  "project_proposal.tex" 1794799824.66006 3763 f3fe804d256b64c94e3765fd602779c1 ""
+  "project_proposal.out" 1794886408.40346 0 d41d8cd98f00b204e9800998ecf8427e "pdflatex"
+  "project_proposal.run.xml" 1794886408.91074 2423 453a520ae276aa4da24a2b62de435e41 "pdflatex"
+  "project_proposal.tex" 1794886406.73941 6067 7b74536f3ea7dd7c65b879f1f7e649f5 ""
   "refs.bib" 1794798861.37756 3636 2f73e1770937198dda736d3cded9148a ""
   (generated)
   "project_proposal.aux"
