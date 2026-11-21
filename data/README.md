@@ -1,7 +1,7 @@
 # Montreal street segment panel
 
-`clean_montreal_street_panel.R` creates a yearly street-segment panel from the
-local geobase and pedestrianization source files.
+`clean_montreal_street_panel.R` matches the City of Montreal pedestrian-street
+catalog to geobase street segments and builds a yearly segment panel.
 
 ## Run
 
@@ -11,25 +11,62 @@ From the repository root:
 Rscript data/clean_montreal_street_panel.R
 ```
 
-The script reads:
+Requires R packages `sf`, `lwgeom`, `dplyr`, `tidyr`, `stringi`.
 
-- `data/raw/geobase.json`
-- `data/raw/projetpietonnisation2017.geojson`
+Inputs:
 
-The 2000–2017 panel and match report are written to `data/processed/`.
+- `data/raw/geobase.json`: geobase street centreline segments (`ID_TRC`)
+- `data/raw/projetpietonnisation2017.geojson`: pedestrian-street catalog, one
+  point per project, last updated June 2017
+
+## Outputs (`data/processed/`)
+
+| File | Content |
+|---|---|
+| `montreal_street_segments.gpkg` | One row per geobase segment with geometry (EPSG:32188), treatment year, distance to the nearest ever-treated segment, centroid lon/lat |
+| `montreal_street_segment_panel.csv` | Segment x year panel, 2000-2017, no geometry. Join to the GeoPackage on `ID_TRC` |
+| `pedestrianization_segment_crosswalk.csv` | Project-to-segment matches, with the match method |
+| `pedestrianization_project_matches.csv` | One row per project: matched length vs catalog length, method, review flag |
+| `pedestrianization_manual_review.csv` | Treated projects flagged for manual checking |
+
+## Matching method
+
+Each project (all 53, including seasonal ones) is matched to segments of the
+named street within 1 km of the project point. Street names are normalized
+(accents, street type, particles, direction, ordinals removed), with a
+one-character fuzzy fallback for names of six or more characters.
+
+1. `limits`: both limit streets are found. Keep named-street segments whose
+   midpoint lies between the two limit crossings, within 40 m of the line
+   joining them.
+2. `one_limit`: one limit is found. The other end is set by reflecting that
+   limit through the project point. The catalog point sits at the middle of
+   the project (`point_position` is about 0.5 for `limits` matches).
+3. `radius`: no usable limits. Keep named-street segments that lie mostly
+   within half the project length of the point.
+4. `+trimmed`: a between-limits match longer than twice the catalog length is
+   cut back to segments near the point. `+nearest`: nothing qualified, so the
+   nearest named segment is used.
+
+A project is flagged `needs_review` when it is unmatched, did not use both
+limits, or its matched length is below half the catalog length (or above twice
+it for multi-segment matches). A single segment that is longer than a short
+project is expected and not flagged.
 
 ## Treatment definition
 
-The treatment field includes `Permanent` and `Temporaire à permanent` projects.
-The implementation year is the first four-digit year in
-`ANNEE_IMPLANTATION_1`. A matched segment becomes treated in that year and
-remains treated in later panel years.
+- Treated projects: `Permanent` and `Temporaire à permanent`.
+- `treatment_year`: first year in `ANNEE_IMPLANTATION_1` (first exposure,
+  including temporary pilots). `permanent_year`: `ANNEE_IMPLANTATION_2` for
+  temporary-to-permanent projects, otherwise the first year.
+- Segments matched to several projects take the earliest year.
+- `treated` is `NA` for ever-treated segments whose catalog year is missing
+  (`treatment_year_missing == 1`). Exclude them from the control group.
+- `seasonal_segment == 1` marks segments with seasonal or temporary closures
+  only. These are not treated, but are poor controls.
 
-Automatic matching requires the normalized project street name and both
-normalized limit streets to match the geobase. Unmatched projects are listed
-in `data/processed/pedestrianization_manual_review_template.csv`.
+## Manual mappings
 
-To add verified manual mappings, copy the template or create
-`data/pedestrianization_manual_mappings.csv` with `ID_PROJET` and
-`matched_segment_ids`. Multiple geobase segment IDs are separated with
-semicolons. Rerun the cleaner after adding the file.
+Create `data/pedestrianization_manual_mappings.csv` with columns `ID_PROJET`
+and `matched_segment_ids` (geobase `ID_TRC`, separated by `;`). A mapping
+replaces the automatic match for that project. Rerun the cleaner after editing.
