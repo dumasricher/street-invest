@@ -349,16 +349,29 @@ segment_treatment <- treated_cw |>
     permanent_year = ifelse(is.finite(permanent_year), permanent_year, NA_integer_)
   )
 
-seasonal_ids <- unique(crosswalk$ID_TRC[crosswalk$project_group == "seasonal"])
+# Seasonal / temporary closures. "2006…" in the catalog means recurring every
+# summer since 2006, so a segment is seasonally pedestrianized from its first
+# year onward.
+segment_seasonal <- crosswalk |>
+  filter(project_group == "seasonal") |>
+  group_by(ID_TRC) |>
+  summarise(
+    seasonal_year = suppressWarnings(min(year_first, na.rm = TRUE)),
+    seasonal_projects = paste(sort(unique(ID_PROJET)), collapse = ";"),
+    .groups = "drop"
+  ) |>
+  mutate(seasonal_year = ifelse(is.finite(seasonal_year), seasonal_year, NA_integer_))
 
 segments <- gb |>
   select(ID_TRC, ODONYME, TYP_VOIE, NOM_VOIE, DIR_VOIE, ARR_GCH, ARR_DRT,
          CLASSE, segment_length_m) |>
   left_join(segment_treatment, by = "ID_TRC") |>
+  left_join(segment_seasonal, by = "ID_TRC") |>
   mutate(
     ever_treated = as.integer(ID_TRC %in% segment_treatment$ID_TRC),
     treatment_year_missing = as.integer(ever_treated == 1 & is.na(treatment_year)),
-    seasonal_segment = as.integer(ID_TRC %in% seasonal_ids)
+    seasonal_segment = as.integer(ID_TRC %in% segment_seasonal$ID_TRC),
+    seasonal_year_missing = as.integer(seasonal_segment == 1 & is.na(seasonal_year))
   )
 
 # Distance to the nearest ever-treated segment (spillover rings).
@@ -369,6 +382,13 @@ segments$dist_to_treated_m <- round(as.numeric(
 ), 1)
 segments$nearest_treated_id <- segments$ID_TRC[segments$ever_treated == 1][nearest]
 segments$nearest_treated_year <- segments$treatment_year[segments$ever_treated == 1][nearest]
+
+# Distance to the nearest seasonal segment.
+seasonal_geom <- st_geometry(segments)[segments$seasonal_segment == 1]
+nearest_s <- st_nearest_feature(segments, seasonal_geom)
+segments$dist_to_seasonal_m <- round(as.numeric(
+  st_distance(st_geometry(segments), seasonal_geom[nearest_s], by_element = TRUE)
+), 1)
 
 centroids <- st_transform(st_point_on_surface(st_geometry(segments)), 4326)
 segments$centroid_lon <- st_coordinates(centroids)[, "X"]
@@ -382,8 +402,9 @@ st_write(segments, segments_path, layer = "segments", delete_dsn = TRUE, quiet =
 panel <- segments |>
   st_drop_geometry() |>
   select(ID_TRC, ever_treated, treatment_year, permanent_year,
-         treatment_year_missing, seasonal_segment, full_pedestrianization,
-         dist_to_treated_m, nearest_treated_year) |>
+         treatment_year_missing, seasonal_segment, seasonal_year,
+         seasonal_year_missing, full_pedestrianization,
+         dist_to_treated_m, nearest_treated_year, dist_to_seasonal_m) |>
   crossing(year = panel_years) |>
   mutate(
     # NA for treated segments whose implementation year is unknown.
@@ -393,9 +414,17 @@ panel <- segments |>
       year >= treatment_year ~ 1L,
       TRUE ~ 0L
     ),
-    event_time = year - treatment_year
+    event_time = year - treatment_year,
+    # Seasonal closure in effect that year (NA if the start year is unknown).
+    seasonal = case_when(
+      seasonal_segment == 0 ~ 0L,
+      is.na(seasonal_year) ~ NA_integer_,
+      year >= seasonal_year ~ 1L,
+      TRUE ~ 0L
+    ),
+    seasonal_event_time = year - seasonal_year
   ) |>
-  relocate(ID_TRC, year, treated, event_time)
+  relocate(ID_TRC, year, treated, event_time, seasonal, seasonal_event_time)
 
 write.csv(panel, file.path(processed_dir, "montreal_street_segment_panel.csv"),
           row.names = FALSE)
@@ -416,6 +445,10 @@ cat(sprintf("Panel: %s rows = %s segments x %s years (%s-%s).\n",
             length(panel_years), min(panel_years), max(panel_years)))
 cat(sprintf("Treated projects (Permanent / Temporaire a permanent): %d matched of %d; %d flagged for review.\n",
             sum(tr$matched_segment_count > 0), nrow(tr), sum(tr$needs_review)))
-cat(sprintf("Ever-treated segments: %d (%d with unknown implementation year). Seasonal-only segments: %d.\n",
-            sum(segments$ever_treated), sum(segments$treatment_year_missing),
-            sum(segments$seasonal_segment == 1 & segments$ever_treated == 0)))
+cat(sprintf("Ever-treated segments: %d (%d with unknown implementation year).\n",
+            sum(segments$ever_treated), sum(segments$treatment_year_missing)))
+sp <- report |> filter(project_group == "seasonal")
+cat(sprintf("Seasonal projects: %d matched of %d. Seasonal segments: %d (%d with unknown year, %d also permanently treated).\n",
+            sum(sp$matched_segment_count > 0), nrow(sp), sum(segments$seasonal_segment),
+            sum(segments$seasonal_year_missing),
+            sum(segments$seasonal_segment == 1 & segments$ever_treated == 1)))

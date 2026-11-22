@@ -62,8 +62,17 @@ project is expected and not flagged.
 - Segments matched to several projects take the earliest year.
 - `treated` is `NA` for ever-treated segments whose catalog year is missing
   (`treatment_year_missing == 1`). Exclude them from the control group.
-- `seasonal_segment == 1` marks segments with seasonal or temporary closures
-  only. These are not treated, but are poor controls.
+- Seasonal projects (`Temporaire`, `Temporaire saisonnière`) are tracked
+  separately from `treated`. `seasonal_segment == 1` marks segments ever
+  matched to one; `seasonal_year` is the first year of closure (catalog years
+  such as `2006…` mean recurring every summer since then). In the panel,
+  `seasonal` is 1 from `seasonal_year` onward (`NA` when the year is unknown,
+  `seasonal_year_missing == 1`), and `seasonal_event_time = year -
+  seasonal_year`. `dist_to_seasonal_m` is the distance to the nearest seasonal
+  segment. Seasonal segments are not treated, but are poor controls.
+
+The map `figures/map_treated_segments.pdf` is drawn by
+`figures/map_treated_segments.R` from the segments GeoPackage.
 
 ## Manual mappings
 
