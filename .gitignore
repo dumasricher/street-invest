@@ -1,3 +1,4 @@
 .DS_Store
 data/processed/
 data/pedestrianization_manual_mappings.csv
+Rplots.pdf
