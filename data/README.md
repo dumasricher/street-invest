@@ -11,13 +11,23 @@ From the repository root:
 Rscript data/clean_montreal_street_panel.R
 ```
 
-Requires R packages `sf`, `lwgeom`, `dplyr`, `tidyr`, `stringi`.
+Requires R packages `sf`, `lwgeom`, `dplyr` (>= 1.1), `tidyr`, `stringi`.
+The run takes about 10 minutes, most of it matching building permits.
 
 Inputs:
 
 - `data/raw/geobase.json`: geobase street centreline segments (`ID_TRC`)
 - `data/raw/projetpietonnisation2017.geojson`: pedestrian-street catalog, one
   point per project, last updated June 2017
+- `data/raw/permis-construction.csv`: building permits issued by the boroughs
+  ([permis-construction](https://donnees.montreal.ca/dataset/permis-construction)),
+  one row per permit, 1990 onward. The committed copy was downloaded on
+  2026-11-22 (564,350 permits). The City updates the file weekly. To refresh
+  it, delete the file and rerun the script, which downloads it when missing,
+  then update `SHA256SUMS.txt`.
+
+Raw data files are stored with Git LFS (see `.gitattributes`). After cloning,
+run `git lfs install` and `git lfs pull` to fetch them.
 
 ## Outputs (`data/processed/`)
 
@@ -28,6 +38,8 @@ Inputs:
 | `pedestrianization_segment_crosswalk.csv` | Project-to-segment matches, with the match method |
 | `pedestrianization_project_matches.csv` | One row per project: matched length vs catalog length, method, review flag |
 | `pedestrianization_manual_review.csv` | Treated projects flagged for manual checking |
+| `permit_segment_matches.csv` | One row per permit (all years): matched `ID_TRC`, match method, distance from the permit point to the segment |
+| `permit_borough_coverage.csv` | First year each borough is covered by the permit file |
 
 ## Matching method
 
@@ -70,6 +82,46 @@ project is expected and not flagged.
   `seasonal_year_missing == 1`), and `seasonal_event_time = year -
   seasonal_year`. `dist_to_seasonal_m` is the distance to the nearest seasonal
   segment. Seasonal segments are not treated, but are poor controls.
+
+## Building permits
+
+Panel variables, counted by year of issue (`date_emission`) and by
+`code_type_base_demande`:
+
+| Variable | Permit type |
+|---|---|
+| `permits_construction` | `CO`: new construction |
+| `permits_transformation` | `TR`: transformation / renovation |
+| `permits_demolition` | `DE`: demolition |
+| `permits_certificate` | `CA`: certificate of authorization (trees, signs, pools, fences, ...) |
+| `permits_total` | all of the above |
+| `permits_observed` | 1 when the segment-year is covered by the permit file |
+
+Counts are `NA` when `permits_observed == 0`. Segments outside the City of
+Montreal (Westmount, Mont-Royal, ... : geobase borough `N/A`) have no permits.
+Some boroughs enter the file late. A borough is covered from the first year its
+count reaches half its median yearly count (see
+`permit_borough_coverage.csv`): Pierrefonds-Roxboro and Saint-Léonard from
+2002, Montréal-Nord from 2004, Outremont from 2016. A segment on a borough
+boundary is observed only when both of its City sides are covered.
+
+Matching. Each permit address (`emplacement`, e.g. `4573 A rue Clark`) is
+parsed into civic number, street name, street type and direction. Geobase
+segments carry a civic range per side (`DEB_GCH`-`FIN_GCH`, `DEB_DRT`-`FIN_DRT`).
+
+1. `address`: same street name key (as for the pedestrian catalog), same
+   borough, number inside a side's range. Ties are broken by direction
+   (Est/Ouest), number parity, street type, then distance to the permit point.
+2. `named_near`: no range contains the number. Nearest same-name segment
+   within 150 m of the permit point.
+3. `nearest`: nearest segment of any name within 100 m.
+4. `address_gap`: no coordinates. Same-street range closest to the number,
+   within 100 numbers.
+
+Civic number `99999` is treated as unknown. Of the 283,608 permits issued in
+2000-2017, 99.8% are matched, 99.4% by address. Address matches lie a median
+23 m from the permit point. The 0.6% beyond 300 m are mostly large lots
+(malls, institutions, industrial sites), where the point is the lot centroid.
 
 The map `figures/map_treated_segments.pdf` is drawn by
 `figures/map_treated_segments.R` from the segments GeoPackage.
