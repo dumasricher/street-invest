@@ -3,3 +3,4 @@ data/processed/
 data/pedestrianization_manual_mappings.csv
 Rplots.pdf
 analysis/output/
+.github/
