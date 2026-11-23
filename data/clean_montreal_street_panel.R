@@ -1,6 +1,7 @@
 # Build a yearly street-segment panel of pedestrianization treatment for
 # Montreal from the City's open-data geobase (street centreline segments) and
-# the 2017 pedestrian-street project catalog.
+# the 2017 pedestrian-street project catalog, with yearly counts of building
+# permits by type (see "Building permits matched to segments" below).
 #
 # The project catalog has one POINT per project plus the street name, the two
 # limit (cross) streets, and the project length. Each project is matched to
@@ -40,6 +41,18 @@ max_limit_gap <- 60          # metres; a limit street farther than this from
                              # the axis is treated as not found
 length_ratio_bounds <- c(0.5, 2)
 
+# Building permits (construction, transformation, demolition). The file is
+# about 190 MB and updated weekly, so it is downloaded rather than committed.
+permits_url <- paste0(
+  "https://donnees.montreal.ca/dataset/d90eaf1b-2de8-43f0-923a-27a620ecdf41/",
+  "resource/5232a72d-235a-48eb-ae20-bb9d501300ad/download/permis-construction.csv"
+)
+permit_types <- c(CO = "construction", TR = "transformation",
+                  DE = "demolition", CA = "certificate")
+permit_named_radius <- 150  # metres; spatial fallback to a same-name segment
+permit_any_radius   <- 100  # metres; spatial fallback to any segment
+permit_civic_gap    <- 100  # civic numbers; range-gap fallback without coordinates
+
 treated_modes  <- c("Permanent", "Temporaire à permanent")
 seasonal_modes <- c("Temporaire", "Temporaire saisonnière")
 
@@ -66,6 +79,19 @@ street_key <- function(x) {
   x <- gsub("(\\d+)\\s*(e|eme|ieme|er|re)\\b", "\\1", x)
   gsub("[^a-z0-9]", "", x)
 }
+
+# Address-matching key. Same as street_key, but names that are only a street
+# type word ("avenue du Parc", "place Côte") keep that word instead of
+# becoming empty.
+address_key <- function(x) {
+  k <- street_key(x)
+  bare <- gsub("[^a-z0-9]", "", gsub("\\b(de la|de l|du|des|de|d|l|le|la|les)\\b'?", " ",
+                                     stri_trans_general(tolower(x), "Latin-ASCII")))
+  ifelse(nzchar(k), k, bare)
+}
+
+# Borough names differ in spacing and dashes between sources.
+place_key <- function(x) gsub("[^a-z]", "", stri_trans_general(tolower(x), "Latin-ASCII"))
 
 # Split a TOPONYME that lists several streets ("Monsabré et Lacordaire, ...").
 split_toponyme <- function(x) {
@@ -208,6 +234,7 @@ match_street <- function(project, name, gb) {
 
 geobase_path <- file.path(raw_dir, "geobase.json")
 ped_path     <- file.path(raw_dir, "projetpietonnisation2017.geojson")
+permits_path <- file.path(raw_dir, "permis-construction.csv")
 stopifnot(file.exists(geobase_path), file.exists(ped_path))
 
 gb <- st_read(geobase_path, quiet = TRUE) |>
@@ -349,16 +376,29 @@ segment_treatment <- treated_cw |>
     permanent_year = ifelse(is.finite(permanent_year), permanent_year, NA_integer_)
   )
 
-seasonal_ids <- unique(crosswalk$ID_TRC[crosswalk$project_group == "seasonal"])
+# Seasonal / temporary closures. "2006…" in the catalog means recurring every
+# summer since 2006, so a segment is seasonally pedestrianized from its first
+# year onward.
+segment_seasonal <- crosswalk |>
+  filter(project_group == "seasonal") |>
+  group_by(ID_TRC) |>
+  summarise(
+    seasonal_year = suppressWarnings(min(year_first, na.rm = TRUE)),
+    seasonal_projects = paste(sort(unique(ID_PROJET)), collapse = ";"),
+    .groups = "drop"
+  ) |>
+  mutate(seasonal_year = ifelse(is.finite(seasonal_year), seasonal_year, NA_integer_))
 
 segments <- gb |>
   select(ID_TRC, ODONYME, TYP_VOIE, NOM_VOIE, DIR_VOIE, ARR_GCH, ARR_DRT,
          CLASSE, segment_length_m) |>
   left_join(segment_treatment, by = "ID_TRC") |>
+  left_join(segment_seasonal, by = "ID_TRC") |>
   mutate(
     ever_treated = as.integer(ID_TRC %in% segment_treatment$ID_TRC),
     treatment_year_missing = as.integer(ever_treated == 1 & is.na(treatment_year)),
-    seasonal_segment = as.integer(ID_TRC %in% seasonal_ids)
+    seasonal_segment = as.integer(ID_TRC %in% segment_seasonal$ID_TRC),
+    seasonal_year_missing = as.integer(seasonal_segment == 1 & is.na(seasonal_year))
   )
 
 # Distance to the nearest ever-treated segment (spillover rings).
@@ -370,6 +410,13 @@ segments$dist_to_treated_m <- round(as.numeric(
 segments$nearest_treated_id <- segments$ID_TRC[segments$ever_treated == 1][nearest]
 segments$nearest_treated_year <- segments$treatment_year[segments$ever_treated == 1][nearest]
 
+# Distance to the nearest seasonal segment.
+seasonal_geom <- st_geometry(segments)[segments$seasonal_segment == 1]
+nearest_s <- st_nearest_feature(segments, seasonal_geom)
+segments$dist_to_seasonal_m <- round(as.numeric(
+  st_distance(st_geometry(segments), seasonal_geom[nearest_s], by_element = TRUE)
+), 1)
+
 centroids <- st_transform(st_point_on_surface(st_geometry(segments)), 4326)
 segments$centroid_lon <- st_coordinates(centroids)[, "X"]
 segments$centroid_lat <- st_coordinates(centroids)[, "Y"]
@@ -377,13 +424,226 @@ segments$centroid_lat <- st_coordinates(centroids)[, "Y"]
 segments_path <- file.path(processed_dir, "montreal_street_segments.gpkg")
 st_write(segments, segments_path, layer = "segments", delete_dsn = TRUE, quiet = TRUE)
 
+# ---- Building permits matched to segments ------------------------------------
+#
+# Each permit has a civic address ("4573 A rue Clark") and, for 97% of them,
+# coordinates. Geobase segments carry civic number ranges for each side, so a
+# permit is matched to the segment of the same street, in the same borough,
+# whose range on either side contains the civic number:
+#   address      the number lies inside a side's range. Ties (both sides,
+#                overlapping ranges, missing Est/Ouest) are broken by direction,
+#                number parity, street type, then distance to the permit point.
+#   named_near   no range matches: nearest same-name segment within
+#                permit_named_radius metres of the permit point.
+#   nearest      nearest segment of any name within permit_any_radius metres.
+#   address_gap  no coordinates: the same-street range nearest the number,
+#                if it is within permit_civic_gap numbers.
+# Permit coordinates are lot centroids, so address matches on large lots can
+# lie a few hundred metres from the point; dist_to_permit_m reports it.
+
+lfs_pointer <- file.exists(permits_path) &&
+  startsWith(readLines(permits_path, n = 1, warn = FALSE), "version https://git-lfs")
+if (lfs_pointer) stop(permits_path, " is a Git LFS pointer: run `git lfs pull`.")
+if (!file.exists(permits_path)) {
+  message("Downloading building permits to ", permits_path)
+  options(timeout = max(1800, getOption("timeout")))
+  download.file(permits_url, permits_path, mode = "wb")
+}
+
+street_types <- unique(stri_trans_general(tolower(gb$TYP_VOIE), "Latin-ASCII"))
+street_types <- street_types[!is.na(street_types)]
+type_rx <- paste(street_types, collapse = "|")
+
+permits <- read.csv(permits_path, encoding = "UTF-8", stringsAsFactors = FALSE,
+                    colClasses = c(no_demande = "character", id_permis = "character")) |>
+  transmute(
+    no_demande, id_permis, date_emission,
+    year = as.integer(substr(date_emission, 1, 4)),
+    permit_type = code_type_base_demande, arrondissement, emplacement,
+    longitude, latitude,
+    civic = suppressWarnings(as.integer(sub("^\\s*(\\d+).*$", "\\1", emplacement))),
+    # Drop the civic number and a one-letter suffix ("4573 A rue Clark").
+    street = trimws(sub("^\\s*\\d+\\s*([A-Za-z](\\s|$))?\\s*", "", emplacement)),
+    street_ascii = stri_trans_general(tolower(street), "Latin-ASCII"),
+    dir = stri_trans_totitle(stri_extract_last_regex(
+      street, "(?i)(?<=\\s)(est|ouest|nord|sud)(?=\\s*$)")),
+    # Street type: the leading word ("rue Clark") or the word before the
+    # direction ("5e Avenue", "6e Croissant Est").
+    type = coalesce(
+      stri_extract_first_regex(street_ascii, paste0("^(", type_rx, ")(?=\\s)")),
+      stri_extract_first_regex(street_ascii, paste0("(?<=\\s)(", type_rx,
+                                                    ")(?=(\\s+(est|ouest|nord|sud))?\\s*$)"))
+    ),
+    leading_type = grepl(paste0("^(", type_rx, ")\\s"), street_ascii),
+    name = ifelse(
+      leading_type,
+      sub(paste0("^(", type_rx, ")\\s+"), "", street_ascii),
+      sub(paste0("\\s+(", type_rx, ")((\\s+(est|ouest|nord|sud))?\\s*)$"), "\\2", street_ascii)
+    ),
+    addr_key = address_key(name),
+    boro = place_key(arrondissement),
+    pid = row_number()
+  )
+stopifnot(!anyDuplicated(permits$no_demande))
+# 99999 is a placeholder for an unknown civic number.
+permits$civic[permits$civic >= 99999] <- NA_integer_
+has_xy <- !is.na(permits$longitude) & !is.na(permits$latitude)
+
+gb$addr_key <- address_key(gb$NOM_VOIE)
+gb_df <- st_drop_geometry(gb)
+gb_side <- function(deb, fin, arr) {
+  tibble(
+    gi = seq_len(nrow(gb_df)), addr_key = gb_df$addr_key, gdir = gb_df$DIR_VOIE,
+    gtype = stri_trans_general(tolower(gb_df$TYP_VOIE), "Latin-ASCII"),
+    boro = place_key(arr), lo = pmin(deb, fin), hi = pmax(deb, fin),
+    parity = ifelse(deb %% 2 == fin %% 2, deb %% 2, NA)
+  )
+}
+sides <- bind_rows(
+  gb_side(gb_df$DEB_GCH, gb_df$FIN_GCH, gb_df$ARR_GCH),
+  gb_side(gb_df$DEB_DRT, gb_df$FIN_DRT, gb_df$ARR_DRT)
+) |>
+  filter(!is.na(hi), hi > 0, nzchar(addr_key))
+
+permit_pts <- st_as_sf(
+  data.frame(pid = permits$pid,
+             lon = ifelse(has_xy, permits$longitude, 0),
+             lat = ifelse(has_xy, permits$latitude, 0)),
+  coords = c("lon", "lat"), crs = 4326
+) |>
+  st_transform(crs_metric) |>
+  st_geometry()
+
+# 1. Address ranges.
+cand <- permits |>
+  filter(!is.na(civic), nzchar(addr_key)) |>
+  select(pid, civic, dir, type, addr_key, boro) |>
+  inner_join(sides, by = join_by(addr_key, boro, civic >= lo, civic <= hi),
+             relationship = "many-to-many") |>
+  filter(is.na(dir) | is.na(gdir) | dir == gdir) |>
+  mutate(
+    dir_exact = !is.na(dir) & !is.na(gdir) & dir == gdir,
+    parity_ok = is.na(parity) | parity == civic %% 2,
+    type_ok = !is.na(type) & !is.na(gtype) & type == gtype
+  )
+# Distances only where they break a tie.
+multi <- cand$pid %in% cand$pid[duplicated(cand$pid)] & has_xy[cand$pid]
+cand$dist <- NA_real_
+cand$dist[multi] <- as.numeric(st_distance(
+  permit_pts[cand$pid[multi]], st_geometry(gb)[cand$gi[multi]], by_element = TRUE
+))
+addr_match <- cand |>
+  arrange(pid, desc(dir_exact), desc(parity_ok), desc(type_ok), dist, hi - lo) |>
+  distinct(pid, .keep_all = TRUE) |>
+  transmute(pid, gi, method = "address")
+
+# 2-3. Spatial fallbacks for permits with coordinates.
+left <- permits$pid[has_xy & !permits$pid %in% addr_match$pid]
+near_ix <- st_is_within_distance(permit_pts[left], st_geometry(gb),
+                                 dist = max(permit_named_radius, permit_any_radius))
+near <- tibble(pid = rep(left, lengths(near_ix)), gi = unlist(near_ix))
+near$dist <- as.numeric(st_distance(permit_pts[near$pid], st_geometry(gb)[near$gi],
+                                    by_element = TRUE))
+near <- near |>
+  mutate(same_name = gb$addr_key[gi] == permits$addr_key[pid] &
+           nzchar(permits$addr_key[pid])) |>
+  filter((same_name & dist <= permit_named_radius) | dist <= permit_any_radius) |>
+  arrange(pid, desc(same_name), dist) |>
+  distinct(pid, .keep_all = TRUE) |>
+  transmute(pid, gi, method = ifelse(same_name, "named_near", "nearest"))
+
+# 4. Nearest civic range on the same street, for permits without coordinates.
+left <- permits |>
+  filter(!has_xy, !pid %in% addr_match$pid, !is.na(civic), nzchar(addr_key)) |>
+  select(pid, civic, dir, addr_key, boro)
+gap_match <- left |>
+  inner_join(sides, by = join_by(addr_key, boro), relationship = "many-to-many") |>
+  filter(is.na(dir) | is.na(gdir) | dir == gdir) |>
+  mutate(gap = pmax(lo - civic, civic - hi, 0)) |>
+  filter(gap <= permit_civic_gap) |>
+  arrange(pid, gap) |>
+  distinct(pid, .keep_all = TRUE) |>
+  transmute(pid, gi, method = "address_gap")
+
+permit_match <- bind_rows(addr_match, near, gap_match)
+stopifnot(!anyDuplicated(permit_match$pid))
+permit_cw <- permits |>
+  select(pid, no_demande, id_permis, date_emission, year, permit_type,
+         arrondissement, emplacement) |>
+  left_join(permit_match, by = "pid") |>
+  mutate(
+    ID_TRC = gb$ID_TRC[gi],
+    method = coalesce(method, "unmatched"),
+    dist_to_permit_m = NA_real_
+  )
+ok <- !is.na(permit_cw$gi) & has_xy[permit_cw$pid]
+permit_cw$dist_to_permit_m[ok] <- round(as.numeric(st_distance(
+  permit_pts[permit_cw$pid[ok]], st_geometry(gb)[permit_cw$gi[ok]], by_element = TRUE
+)), 1)
+permit_cw <- permit_cw |> select(-pid, -gi)
+write.csv(permit_cw, file.path(processed_dir, "permit_segment_matches.csv"), row.names = FALSE)
+
+# Borough coverage. Some boroughs enter the permit file late (Outremont only
+# from 2016). A borough is covered from the first year its permit count reaches
+# half its median yearly count; before that, segment counts are NA, not 0.
+boro_years <- permits |>
+  count(boro, arrondissement, year) |>
+  group_by(boro) |>
+  mutate(
+    start = min(year[n >= 0.5 * median(n)]),
+    first_seen = min(year)
+  ) |>
+  ungroup()
+permit_coverage <- boro_years |>
+  distinct(boro, arrondissement, permit_start_year = start, first_seen)
+write.csv(permit_coverage |> arrange(arrondissement),
+          file.path(processed_dir, "permit_borough_coverage.csv"), row.names = FALSE)
+
+# A segment-year is observed when every side of the segment that lies in the
+# City of Montreal is in a covered borough. Segments labelled "N/A" on both
+# sides are mostly in other municipalities (Westmount, Mont-Royal, ...), but
+# some lie inside the City (e.g. on Île-Bizard). Those take the borough of the
+# permits matched to them by address or street name; segments with no such
+# permit are never observed.
+start_of <- function(arr) {
+  permit_coverage$permit_start_year[match(place_key(arr), permit_coverage$boro)]
+}
+inferred_arr <- permit_cw |>
+  filter(!is.na(ID_TRC), method != "nearest") |>
+  count(ID_TRC, arrondissement) |>
+  arrange(ID_TRC, desc(n)) |>
+  distinct(ID_TRC, .keep_all = TRUE)
+segment_permit_start <- tibble(
+  ID_TRC = gb_df$ID_TRC,
+  start_g = start_of(gb_df$ARR_GCH),
+  start_d = start_of(gb_df$ARR_DRT),
+  start_p = start_of(inferred_arr$arrondissement[match(gb_df$ID_TRC, inferred_arr$ID_TRC)])
+) |>
+  mutate(permit_start_year = case_when(
+    is.na(start_g) & is.na(start_d) ~ as.integer(start_p),
+    TRUE ~ as.integer(pmax(start_g, start_d, na.rm = TRUE))
+  )) |>
+  select(ID_TRC, permit_start_year)
+
+permit_counts <- permit_cw |>
+  filter(!is.na(ID_TRC), year %in% panel_years) |>
+  mutate(type = permit_types[permit_type]) |>
+  count(ID_TRC, year, type) |>
+  pivot_wider(names_from = type, values_from = n, names_prefix = "permits_",
+              values_fill = 0)
+for (v in paste0("permits_", permit_types)) {
+  if (!v %in% names(permit_counts)) permit_counts[[v]] <- 0L
+}
+permit_counts$permits_total <- rowSums(permit_counts[paste0("permits_", permit_types)])
+
 # ---- Yearly panel (no geometry; join on ID_TRC to segments.gpkg) ------------
 
 panel <- segments |>
   st_drop_geometry() |>
   select(ID_TRC, ever_treated, treatment_year, permanent_year,
-         treatment_year_missing, seasonal_segment, full_pedestrianization,
-         dist_to_treated_m, nearest_treated_year) |>
+         treatment_year_missing, seasonal_segment, seasonal_year,
+         seasonal_year_missing, full_pedestrianization,
+         dist_to_treated_m, nearest_treated_year, dist_to_seasonal_m) |>
   crossing(year = panel_years) |>
   mutate(
     # NA for treated segments whose implementation year is unknown.
@@ -393,9 +653,25 @@ panel <- segments |>
       year >= treatment_year ~ 1L,
       TRUE ~ 0L
     ),
-    event_time = year - treatment_year
+    event_time = year - treatment_year,
+    # Seasonal closure in effect that year (NA if the start year is unknown).
+    seasonal = case_when(
+      seasonal_segment == 0 ~ 0L,
+      is.na(seasonal_year) ~ NA_integer_,
+      year >= seasonal_year ~ 1L,
+      TRUE ~ 0L
+    ),
+    seasonal_event_time = year - seasonal_year
   ) |>
-  relocate(ID_TRC, year, treated, event_time)
+  left_join(segment_permit_start, by = "ID_TRC") |>
+  left_join(permit_counts, by = c("ID_TRC", "year")) |>
+  mutate(
+    permits_observed = as.integer(!is.na(permit_start_year) & year >= permit_start_year),
+    across(c(permits_total, all_of(paste0("permits_", permit_types))),
+           ~ ifelse(permits_observed == 1, coalesce(as.integer(.x), 0L), NA_integer_))
+  ) |>
+  select(-permit_start_year) |>
+  relocate(ID_TRC, year, treated, event_time, seasonal, seasonal_event_time)
 
 write.csv(panel, file.path(processed_dir, "montreal_street_segment_panel.csv"),
           row.names = FALSE)
@@ -416,6 +692,24 @@ cat(sprintf("Panel: %s rows = %s segments x %s years (%s-%s).\n",
             length(panel_years), min(panel_years), max(panel_years)))
 cat(sprintf("Treated projects (Permanent / Temporaire a permanent): %d matched of %d; %d flagged for review.\n",
             sum(tr$matched_segment_count > 0), nrow(tr), sum(tr$needs_review)))
-cat(sprintf("Ever-treated segments: %d (%d with unknown implementation year). Seasonal-only segments: %d.\n",
-            sum(segments$ever_treated), sum(segments$treatment_year_missing),
-            sum(segments$seasonal_segment == 1 & segments$ever_treated == 0)))
+cat(sprintf("Ever-treated segments: %d (%d with unknown implementation year).\n",
+            sum(segments$ever_treated), sum(segments$treatment_year_missing)))
+sp <- report |> filter(project_group == "seasonal")
+cat(sprintf("Seasonal projects: %d matched of %d. Seasonal segments: %d (%d with unknown year, %d also permanently treated).\n",
+            sum(sp$matched_segment_count > 0), nrow(sp), sum(segments$seasonal_segment),
+            sum(segments$seasonal_year_missing),
+            sum(segments$seasonal_segment == 1 & segments$ever_treated == 1)))
+pm <- permit_cw |> filter(year %in% panel_years)
+cat(sprintf("Permits %d-%d: %s, matched to a segment: %.1f%% (%s).\n",
+            min(panel_years), max(panel_years), format(nrow(pm), big.mark = ","),
+            100 * mean(pm$method != "unmatched"),
+            paste(sprintf("%s %s", names(table(pm$method)),
+                          format(as.integer(table(pm$method)), big.mark = ",")),
+                  collapse = ", ")))
+cat(sprintf("Address matches: median %.0f m from the permit point, %.1f%% beyond 300 m.\n",
+            median(pm$dist_to_permit_m[pm$method == "address"], na.rm = TRUE),
+            100 * mean(pm$dist_to_permit_m[pm$method == "address"] > 300, na.rm = TRUE)))
+cat(sprintf("Permit coverage: %.1f%% of panel segment-years observed; late boroughs: %s.\n",
+            100 * mean(panel$permits_observed),
+            paste(with(permit_coverage |> filter(permit_start_year > min(panel_years)),
+                       sprintf("%s %d", arrondissement, permit_start_year)), collapse = ", ")))

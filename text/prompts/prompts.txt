@@ -1,0 +1,9 @@
+# 1
+
+Following the idea in /Users/alexandredumas-richer/Documents/UBC/Winter\ Term\ 1/street-invest/text/project_proposal.pdf, I want to make a GIS panel dataset of Montreal street segment over time. Thus, the panel is at the street segment time observational level using the geobase data in https://donnees.montreal.ca/dataset/geobase/resource/9d3d60d8-4e7f-493e-8d6a-dcd040319d8d. Then, using the data in https://donnees.montreal.ca/dataset/rues-pietonnes, I want to assign a  treatment variable (ie. permanent street pedestrianization) to every street segment in the panel. This online data on street pedestrianization has the name of the street, and the two intersecting streets at either end. The final dataset should have street segment per year observations, if treatment is assigned or not, and geo locations of the segment for plotting.
+
+Do this using only R and the sf package (you can also use other packages). Make a script specifically for cleaning in the @data folder. Make sure to download the raw data in @data/raw and have the R scripts use this local data. Use a standard git workflow for version control.
+
+If there are issues or if anything is mispecified, do not silently fix it. Ask before for the best way to fix it. Review everything once you are done for any bugs or mistakes.
+
+
