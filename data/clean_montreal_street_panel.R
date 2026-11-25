@@ -53,6 +53,13 @@ permit_named_radius <- 150  # metres; spatial fallback to a same-name segment
 permit_any_radius   <- 100  # metres; spatial fallback to any segment
 permit_civic_gap    <- 100  # civic numbers; range-gap fallback without coordinates
 
+# Matching covariates (inputs from data/fetch_matching_covariates.R).
+metro_path    <- file.path(raw_dir, "metro_stations_osm.geojson")
+census_path   <- file.path(raw_dir, "census2006_da_montreal.gpkg")
+covariate_radius <- 500     # metres around the segment centroid, for
+                            # intersection density and census averages
+metro_offisland  <- c("Cartier", "De la Concorde", "Montmorency")  # Laval, opened 2007
+
 treated_modes  <- c("Permanent", "Temporaire à permanent")
 seasonal_modes <- c("Temporaire", "Temporaire saisonnière")
 
@@ -420,6 +427,87 @@ segments$dist_to_seasonal_m <- round(as.numeric(
 centroids <- st_transform(st_point_on_surface(st_geometry(segments)), 4326)
 segments$centroid_lon <- st_coordinates(centroids)[, "X"]
 segments$centroid_lat <- st_coordinates(centroids)[, "Y"]
+
+# ---- Matching covariates -----------------------------------------------------
+
+# Fixed segment attributes for matching treated and control segments. All are
+# measured before 2004 (the first treatment cohort), except road class, which
+# is the current geobase class. See data/README.md.
+stopifnot(file.exists(metro_path), file.exists(census_path))
+
+# Road class (the width proxy) as a label and an ordered hierarchy; classes
+# 1-4 and 9 (pedestrian ways, business places, quays, private, planned
+# streets) have no rank.
+road_classes <- c("local", "pedestrian way", "business place", "quay", "private",
+                  "collector", "secondary artery", "principal artery", "highway",
+                  "planned")
+segments$road_class <- road_classes[segments$CLASSE + 1]
+segments$road_rank <- c(1L, NA, NA, NA, NA, 2L, 3L, 4L, 5L, NA)[segments$CLASSE + 1]
+
+cent_m <- st_point_on_surface(st_geometry(segments))
+
+# Distance to the nearest STM metro station. The island network has been
+# unchanged since 1988; the three Laval stations (2007) and the REM are left out.
+metro <- st_read(metro_path, quiet = TRUE) |>
+  filter(operator == "Société de transport de Montréal", !name %in% metro_offisland) |>
+  st_transform(crs_metric)
+stopifnot(nrow(metro) == 65)
+segments$dist_metro_m <- round(as.numeric(
+  st_distance(st_geometry(segments), st_geometry(metro)[st_nearest_feature(segments, metro)],
+              by_element = TRUE)
+), 1)
+
+# Intersection density: geobase nodes where three or more segments meet
+# (segment endpoints coincide exactly at junctions), per km2 within
+# covariate_radius of the segment centroid.
+ends <- rbind(st_coordinates(st_startpoint(segments)), st_coordinates(st_endpoint(segments)))
+node_key <- paste(round(ends[, "X"], 1), round(ends[, "Y"], 1))
+node_degree <- table(node_key)
+junctions <- ends[match(names(node_degree)[node_degree >= 3], node_key), c("X", "Y"), drop = FALSE]
+junctions <- st_as_sf(as.data.frame(junctions), coords = c("X", "Y"), crs = crs_metric)
+segments$intersections_per_km2 <- round(
+  lengths(st_is_within_distance(cent_m, junctions, dist = covariate_radius)) /
+    (pi * (covariate_radius / 1000)^2), 1)
+
+# 2006 Census, area-weighted over the dissemination areas (DA) that overlap a
+# covariate_radius circle around the segment centroid. Counts are apportioned
+# by the share of each DA's area inside the circle (uniform density within a
+# DA). Median household income is the household-weighted mean of DA medians.
+# A DA with a suppressed value is left out of that variable only.
+census <- st_read(census_path, quiet = TRUE) |>
+  st_transform(crs_metric) |>
+  # Suppressed incomes come through as 0 for small DAs (35 in 2006).
+  mutate(da_area = as.numeric(st_area(geom)),
+         median_hh_income = na_if(median_hh_income, 0))
+circles <- st_sf(seg = seq_len(nrow(segments)), geometry = st_buffer(cent_m, covariate_radius))
+pieces <- suppressWarnings(st_intersection(circles, census))
+pw <- st_drop_geometry(pieces) |>
+  mutate(w = as.numeric(st_area(pieces)) / da_area, piece_km2 = as.numeric(st_area(pieces)) / 1e6)
+wsum <- function(x, w) sum(x * w, na.rm = TRUE)
+wshare <- function(num, den, w) {
+  ok <- !is.na(num) & !is.na(den)
+  if (sum(den[ok] * w[ok]) > 0) sum(num[ok] * w[ok]) / sum(den[ok] * w[ok]) else NA_real_
+}
+census_seg <- pw |>
+  group_by(seg) |>
+  summarise(
+    pop_density_2006 = wsum(pop, w) / sum(piece_km2[!is.na(pop)]),
+    median_hh_income_2006 = wshare(median_hh_income * dwellings_tenure, dwellings_tenure, w),
+    renter_share_2006 = wshare(rented, dwellings_tenure, w),
+    carfree_commute_share_2006 = wshare(transit + walked + bicycle, commuters, w),
+    .groups = "drop"
+  )
+idx <- match(seq_len(nrow(segments)), census_seg$seg)
+segments$pop_density_2006 <- round(census_seg$pop_density_2006[idx])
+segments$median_hh_income_2006 <- round(census_seg$median_hh_income_2006[idx])
+segments$renter_share_2006 <- round(census_seg$renter_share_2006[idx], 3)
+segments$carfree_commute_share_2006 <- round(census_seg$carfree_commute_share_2006[idx], 3)
+
+cov_cols <- c("dist_metro_m", "intersections_per_km2", "pop_density_2006",
+              "median_hh_income_2006", "renter_share_2006", "carfree_commute_share_2006")
+message("Matching covariates (median; NA count):")
+print(sapply(st_drop_geometry(segments)[cov_cols],
+             function(x) c(median = median(x, na.rm = TRUE), n_na = sum(is.na(x)))))
 
 segments_path <- file.path(processed_dir, "montreal_street_segments.gpkg")
 st_write(segments, segments_path, layer = "segments", delete_dsn = TRUE, quiet = TRUE)
