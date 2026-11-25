@@ -30,6 +30,9 @@
 # Run from the repository root, after data/clean_montreal_street_panel.R:
 #   Rscript analysis/01_did_ring_permits.R            # permanent
 #   Rscript analysis/01_did_ring_permits.R seasonal   # seasonal
+# Optional radii (metres): treated radius, then the comparison ring, e.g.
+#   Rscript analysis/01_did_ring_permits.R permanent 50 50 200
+# Non-default radii add a suffix such as _r50_c50-200 to every output.
 #
 # Inputs:  data/processed/montreal_street_segment_panel.csv
 #          data/processed/montreal_street_segments.gpkg
@@ -52,15 +55,19 @@ set.seed(20261123)  # sup-t critical values are simulated
 
 args <- commandArgs(trailingOnly = TRUE)
 treatment <- match.arg(if (length(args)) args[1] else "permanent", c("permanent", "seasonal"))
-suffix <- if (treatment == "seasonal") "_seasonal" else ""
+radii <- if (length(args) >= 4) as.numeric(args[2:4]) else c(200, 1000, 2000)
+stopifnot(!anyNA(radii), radii[1] <= radii[2], radii[2] < radii[3])
+suffix <- paste0(if (treatment == "seasonal") "_seasonal" else "",
+                 if (!identical(radii, c(200, 1000, 2000)))
+                   sprintf("_r%g_c%g-%g", radii[1], radii[2], radii[3]) else "")
 panel_path    <- file.path("data", "processed", "montreal_street_segment_panel.csv")
 segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
 out_dir       <- file.path("analysis", "output")
 diag_dir      <- file.path(out_dir, "diagnostics")
 fig_path      <- file.path("figures", paste0("did_ring_permits", suffix, ".pdf"))
 years         <- 2000:2017
-inner_radius  <- 200            # treated ring, metres
-outer_ring    <- c(1000, 2000)  # comparison ring, metres
+inner_radius  <- radii[1]       # treated ring, metres (default 200)
+outer_ring    <- radii[2:3]     # comparison ring, metres (default 1-2 km)
 other_buffer  <- 200            # controls must be farther than this from the other treatment type
 grid_size     <- 1000           # cluster cells, metres
 never         <- 10000          # sunab code for never-treated
@@ -68,6 +75,9 @@ event_window  <- c(-6, 8)       # event times shown in the figure
 att_window    <- 0:5            # event times averaged into the summary ATT
 n_sim         <- 1e5            # draws for the sup-t critical value
 n_boot        <- 9999           # wild cluster bootstrap draws
+# "1-2 km" or "50-200 m", for labels
+ring_label <- if (outer_ring[1] >= 1000) sprintf("%g-%g km", outer_ring[1] / 1000, outer_ring[2] / 1000) else
+  sprintf("%g-%g m", outer_ring[1], outer_ring[2])
 outcomes <- c(
   permits_total          = "All permits",
   permits_transformation = "Transformation (renovation)",
@@ -122,7 +132,7 @@ seg[, group := fcase(
   n_near > 0, "dropped: exposed before 2000, undated, or other type",
   dist_own > outer_ring[1] & dist_own <= outer_ring[2] &
     !is_other & dist_other > other_buffer, "control",
-  default = "dropped: buffer, beyond 2 km or near other type"
+  default = "dropped: buffer, beyond comparison ring or near other type"
 )]
 cat("Treatment:", treatment, "\n")
 seg[, cohort := fifelse(group == "treated", first_year, never)]
@@ -178,7 +188,7 @@ cat(sprintf("Segment length: normalized difference %.3f\n",
 trends <- melt(est, id.vars = c("year", "group", "cohort"), measure.vars = log_names,
                variable.name = "outcome")[
   , .(mean_log1p = mean(value)),
-  by = .(year, outcome, series = fifelse(group == "control", "Control (1-2 km)",
+  by = .(year, outcome, series = fifelse(group == "control", paste0("Control (", ring_label, ")"),
                                          fifelse(cohort <= 2012, "Treated, cohorts 2004-2012",
                                                  "Treated, cohorts 2013-2017")))]
 ggsave(file.path(diag_dir, paste0("01_raw_trends", suffix, ".pdf")),
@@ -366,16 +376,16 @@ fig <- ggplot(plot_es, aes(e, att)) +
   scale_y_continuous(expand = expansion(mult = c(0.05, 0.45))) +
   labs(
     title = sprintf("Effect of a nearby %s pedestrianization on building permits, by permit type", treatment),
-    x = sprintf("Years since the first %s pedestrianization within %d m", treatment, inner_radius),
+    x = sprintf("Years since the first %s pedestrianization within %g m", treatment, inner_radius),
     y = "ATT on log(1 + permits per segment-year)",
     caption = paste0(
       "Sun-Abraham event studies (Callaway-Sant'Anna equivalent with a never-treated comparison group), ",
       "segment and year fixed effects, base year -1 (hollow point).\n",
-      "Treated: ", n_treated, " segments within ", inner_radius, " m of a ", treatment, " pedestrianized segment, ",
+      "Treated: ", n_treated, " segments within ", format(inner_radius), " m of a ", treatment, " pedestrianized segment, ",
       "first exposed ", min(est$cohort), "-", max(est$cohort[est$cohort != never]),
-      if (treatment == "seasonal") " (not within 200 m of a permanent one)" else "",
-      ". Comparison: ", n_control, " segments ", outer_ring[1] / 1000, "-", outer_ring[2] / 1000,
-      " km from every ", treatment, " pedestrianized segment.\n",
+      if (treatment == "seasonal") sprintf(" (not within %g m of a permanent one)", inner_radius) else "",
+      ". Comparison: ", n_control, " segments ", ring_label,
+      " from every ", treatment, " pedestrianized segment.\n",
       "Dark bars: pointwise 95% CI; light bars: sup-t uniform 95% band. SEs clustered by 1 km grid cell (",
       uniqueN(est$grid), " clusters, ", uniqueN(est[group == "treated", grid]),
       " with treated segments; p-values from a wild cluster restricted bootstrap with Webb weights, B = ", n_boot, ").\n",
