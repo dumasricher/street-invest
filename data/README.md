@@ -11,7 +11,8 @@ From the repository root:
 Rscript data/clean_montreal_street_panel.R
 ```
 
-Requires R packages `sf`, `lwgeom`, `dplyr` (>= 1.1), `tidyr`, `stringi`.
+Requires R packages `sf`, `lwgeom`, `dplyr` (>= 1.1), `tidyr`, `stringi`
+(and `cancensus`, `jsonlite`, `curl` for `fetch_matching_covariates.R`).
 The run takes about 10 minutes, most of it matching building permits.
 
 Inputs:
@@ -26,6 +27,18 @@ Inputs:
   it, delete the file and rerun the script, which downloads it when missing,
   then update `SHA256SUMS.txt`.
 
+- `data/raw/metro_stations_osm.geojson`: metro stations from OpenStreetMap
+  (Overpass API), downloaded 2026-11-25
+- `data/raw/census2006_da_montreal.gpkg`: 2006 Census dissemination areas for
+  the island of Montreal (census division 2466), from CensusMapper via the
+  `cancensus` R package
+
+The last two are written by `data/fetch_matching_covariates.R` (needs a
+CensusMapper API key in `CM_API_KEY`). Rerun it only to refresh them, then
+update `SHA256SUMS.txt`. The STM's own shapefile
+([stm-traces-des-lignes-de-bus-et-de-metro](https://donnees.montreal.ca/dataset/stm-traces-des-lignes-de-bus-et-de-metro))
+was unavailable when these were fetched, so the stations come from OpenStreetMap.
+
 Raw data files are stored with Git LFS (see `.gitattributes`). After cloning,
 run `git lfs install` and `git lfs pull` to fetch them.
 
@@ -33,7 +46,7 @@ run `git lfs install` and `git lfs pull` to fetch them.
 
 | File | Content |
 |---|---|
-| `montreal_street_segments.gpkg` | One row per geobase segment with geometry (EPSG:32188), treatment year, distance to the nearest ever-treated segment, centroid lon/lat |
+| `montreal_street_segments.gpkg` | One row per geobase segment with geometry (EPSG:32188), treatment year, distance to the nearest ever-treated segment, centroid lon/lat, matching covariates (see below) |
 | `montreal_street_segment_panel.csv` | Segment x year panel, 2000-2017, no geometry. Join to the GeoPackage on `ID_TRC` |
 | `pedestrianization_segment_crosswalk.csv` | Project-to-segment matches, with the match method |
 | `pedestrianization_project_matches.csv` | One row per project: matched length vs catalog length, method, review flag |
@@ -125,6 +138,36 @@ Civic number `99999` is treated as unknown. Of the 283,608 permits issued in
 
 The map `figures/map_treated_segments.pdf` is drawn by
 `figures/map_treated_segments.R` from the segments GeoPackage.
+
+## Matching covariates
+
+Fixed segment attributes in `montreal_street_segments.gpkg`, for building a
+matched control group. All describe the area before the first treatment
+cohort (2004), except road class.
+
+| Variable | Definition |
+|---|---|
+| `road_class` | Geobase `CLASSE` as a label: local (0), pedestrian way (1), business place (2), quay (3), private (4), collector (5), secondary artery (6), principal artery (7), highway (8), planned (9) |
+| `road_rank` | Road hierarchy, a proxy for street width: 1 local, 2 collector, 3 secondary artery, 4 principal artery, 5 highway; `NA` for classes 1-4 and 9 |
+| `dist_metro_m` | Distance from the segment to the nearest metro station (m). The 65 island stations, all open since 1988; Laval (2007) and REM stations excluded |
+| `intersections_per_km2` | Junctions (geobase nodes where 3 or more segments meet) per km² within 500 m of the segment centroid |
+| `pop_density_2006` | Persons per km², 2006 |
+| `median_hh_income_2006` | Median household income ($, 2005 income), household-weighted mean of DA medians |
+| `renter_share_2006` | Share of occupied private dwellings that are rented |
+| `carfree_commute_share_2006` | Share of commuters going to work by public transit, on foot or by bicycle |
+
+The census variables average the dissemination areas (DA) that overlap a 500 m
+circle around the segment centroid, weighting each DA by the share of its area
+inside the circle (density is assumed uniform within a DA). A DA with a
+suppressed value (32 of 3,175, plus 35 whose suppressed income is coded 0) is
+left out of that variable. Income, tenure and commute mode come from the 20%
+long-form sample. The census variables are `NA` for 256 segments, mostly on
+Île Sainte-Hélène, Île Notre-Dame and Cité du Havre, where no resident
+population is reported.
+
+Caveats: road class is the current (2026) geobase class, so it is measured after
+treatment; a pedestrianized street can since have been reclassified (e.g. to
+class 1). The geobase has no street-width field.
 
 ## Manual mappings
 
