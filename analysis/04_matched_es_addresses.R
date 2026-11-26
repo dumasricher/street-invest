@@ -10,6 +10,13 @@
 #   cohort G is the first year any permanent pedestrianized segment within
 #   50 m is pedestrianized, 2004-2017; addresses near an undated or pre-2000
 #   project are dropped.
+#   With the argument `seasonal`, treatment is instead a seasonal (temporary,
+#   summer) pedestrianized segment within 50 m, the cohort is its first
+#   closure year (seasonal_year), and addresses also within 50 m of a
+#   permanent segment are dropped so the two treatments do not mix.
+# - Optional second argument `residential` or `business`: restrict treated and
+#   candidate controls to addresses of that building_use (from permits issued
+#   before 2004, see data/README.md) before matching.
 # - Candidate controls: addresses with no pedestrianized segment of either
 #   type within 200 m (no further spillover buffer). Boroughs with treated
 #   addresses only.
@@ -34,14 +41,16 @@
 #   new construction (addresses that may not have existed in 2000).
 #
 # Run from the repository root, after data/clean_address_panel.R:
-#   Rscript analysis/04_matched_es_addresses.R
+#   Rscript analysis/04_matched_es_addresses.R            # permanent
+#   Rscript analysis/04_matched_es_addresses.R seasonal   # seasonal
+#   Rscript analysis/04_matched_es_addresses.R permanent business   # subsample
 #
 # Inputs:  data/processed/address_points.gpkg,
 #          data/processed/address_permit_counts.csv,
 #          data/processed/montreal_street_segments.gpkg
-# Outputs: figures/es_addresses_renovation.pdf,
-#          analysis/output/04_matched_es_addresses.rds,
-#          analysis/output/diagnostics/04_pscore_addresses.pdf
+# Outputs: figures/es_addresses_renovation[_seasonal][_use].pdf,
+#          analysis/output/04_matched_es_addresses[_seasonal][_use].rds,
+#          analysis/output/diagnostics/04_pscore_addresses[_seasonal][_use].pdf
 
 suppressPackageStartupMessages({
   library(sf)
@@ -55,15 +64,22 @@ set.seed(20261126)  # matching ties, sup-t draws and bootstrap weights
 
 # ---- Settings ----------------------------------------------------------------
 
+args <- commandArgs(TRUE)
+treatment <- if (length(args) >= 1) args[1] else "permanent"
+use_sample <- if (length(args) >= 2) args[2] else "all"
+stopifnot(treatment %in% c("permanent", "seasonal"), use_sample %in% c("all", "residential", "business"))
+suffix <- paste0(if (treatment == "seasonal") "_seasonal" else "",
+                 if (use_sample != "all") paste0("_", use_sample) else "")
+
 points_path   <- file.path("data", "processed", "address_points.gpkg")
 counts_path   <- file.path("data", "processed", "address_permit_counts.csv")
 segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
 out_dir       <- file.path("analysis", "output")
 diag_dir      <- file.path(out_dir, "diagnostics")
-fig_path      <- file.path("figures", "es_addresses_renovation.pdf")
+fig_path      <- file.path("figures", paste0("es_addresses_renovation", suffix, ".pdf"))
 years         <- 2000:2017
 pre_years     <- 2000:2003
-treat_radius  <- 50     # treated: within this distance of a permanent segment, metres
+treat_radius  <- 50     # treated: within this distance of a treated segment, metres
 control_clear <- 200    # controls: no pedestrianized segment within this, metres
 match_ratio   <- 3
 caliper_sd    <- 0.2    # in SD of the logit propensity score
@@ -100,12 +116,22 @@ pts <- st_read(points_path, layer = "address_points", quiet = TRUE)
 segments <- st_read(segments_path, layer = "segments", quiet = TRUE)
 counts <- fread(counts_path, select = c("ID_ADRESSE", "year", "permits_transformation", "permits_total"))
 
-perm <- segments[segments$ever_treated == 1, ]
-near <- which(pts$dist_to_treated_m <= treat_radius + 1)  # +1: distances are rounded
+if (treatment == "permanent") {
+  perm <- segments[segments$ever_treated == 1, ]
+  perm$start <- perm$treatment_year
+  dist_treat <- pts$dist_to_treated_m
+  mixed <- rep(FALSE, nrow(pts))
+} else {
+  perm <- segments[segments$seasonal_segment == 1, ]
+  perm$start <- perm$seasonal_year
+  dist_treat <- pts$dist_to_seasonal_m
+  mixed <- pts$dist_to_treated_m <= treat_radius  # also near a permanent segment
+}
+near <- which(dist_treat <= treat_radius + 1)  # +1: distances are rounded
 w <- st_is_within_distance(pts[near, ], perm, dist = treat_radius)
 first_year <- rep(NA_real_, nrow(pts))
 first_year[near] <- vapply(w, function(j) {
-  y <- perm$treatment_year[j]
+  y <- perm$start[j]
   if (length(y) == 0 || anyNA(y)) NA_real_ else min(y)
 }, numeric(1))
 n_near_perm <- integer(nrow(pts)); n_near_perm[near] <- lengths(w)
@@ -120,6 +146,7 @@ addr <- data.table(
   first_year = first_year,
   new_build = !is.na(pts$first_construction_year) & pts$first_construction_year == pts$first_permit_year,
   permit_start_year = pts$permit_start_year,
+  building_use = pts$building_use,
   log_dist_metro = log(seg$dist_metro_m),
   intersections = seg$intersections_per_km2,
   log_pop_density = log(seg$pop_density_2006),
@@ -129,13 +156,18 @@ addr <- data.table(
   road_group = unname(road_groups[seg$road_class])
 )
 addr[, group := fcase(
-  n_near_perm > 0 & !is.na(first_year) & first_year >= 2004 & first_year <= max(years), "treated",
+  n_near_perm > 0 & !mixed & !is.na(first_year) & first_year >= 2004 & first_year <= max(years), "treated",
   n_near_perm == 0 & pts$dist_to_treated_m > control_clear & pts$dist_to_seasonal_m > control_clear, "control",
   default = "dropped"
 )]
 cat("Addresses by group:\n")
 print(addr[, .N, by = group])
 addr <- addr[group != "dropped" & !is.na(permit_start_year) & permit_start_year <= min(years)]
+if (use_sample != "all") {
+  cat("\nBuilding use (permits before 2004) by group:\n")
+  print(dcast(addr[, .N, by = .(building_use, group)], building_use ~ group, value.var = "N"))
+  addr <- addr[building_use %in% use_sample]
+}
 
 pre <- counts[year %in% pre_years]
 pre <- CJ(ID_ADRESSE = addr$ID_ADRESSE, year = pre_years)[
@@ -192,7 +224,7 @@ ps_plot <- rbind(addr[, .(logit_ps, weight = 1, group, stage = "Before matching"
                  addr[weight > 0, .(logit_ps, weight, group, stage = "After matching")])
 ps_plot[, `:=`(stage = factor(stage, c("Before matching", "After matching")),
                weight = weight / sum(weight)), by = .(stage, group)]
-ggsave(file.path(diag_dir, "04_pscore_addresses.pdf"),
+ggsave(file.path(diag_dir, paste0("04_pscore_addresses", suffix, ".pdf")),
        ggplot(ps_plot, aes(logit_ps, weight = weight, colour = group, fill = group)) +
          geom_density(alpha = 0.25) + facet_wrap(~stage, scales = "free_y") +
          scale_colour_manual(values = c(treated = "#0d366b", control = "#86b6ef")) +
@@ -344,22 +376,26 @@ fig <- ggplot(plot_es, aes(e, att)) +
   scale_x_continuous(breaks = seq(event_window[1], event_window[2], 2)) +
   scale_y_continuous(expand = expansion(mult = c(0.05, 0.3))) +
   labs(
-    title = sprintf("Renovation permits at addresses within %g m of pedestrianized streets", treat_radius),
-    x = sprintf("Years since the first permanent pedestrianization within %g m", treat_radius),
+    title = sprintf("Renovation permits at %saddresses within %g m of %s pedestrianized streets",
+                    if (use_sample == "all") "" else paste(use_sample, ""), treat_radius, treatment),
+    x = sprintf("Years since the first %s pedestrianization within %g m", treatment, treat_radius),
     y = "ATT on P(renovation permit in the year)",
     caption = paste0(
       "Sun-Abraham event study on a propensity-score matched sample (never-treated matched controls), address and year ",
       "fixed effects, matching weights, base year -1 (hollow point).\n",
-      "Treated: ", n_treated, " addresses within ", treat_radius, " m of a permanent pedestrianized segment, cohorts ",
-      min(est$cohort), "-", max(est$cohort[est$cohort != never]), ". Controls: ", n_control,
+      "Treated: ", n_treated, " addresses within ", treat_radius, " m of a ", treatment, " pedestrianized segment",
+      if (treatment == "seasonal") paste0(" (none within ", treat_radius, " m of a permanent one; cohort = first summer closure)") else "",
+      ", cohorts ",
+      min(est$cohort), "-", max(est$cohort[est$cohort != never]), ".\nControls: ", n_control,
       " addresses with no pedestrianized segment within ", control_clear, " m, matched ", match_ratio,
-      ":1 without replacement,\n",
-      "exact on borough, road group (local, collector, artery), renovation permit in each year 2000-2003 and the number of 2000-2003 years with any permit;\n",
-      "then Mahalanobis distance on the segment's metro distance, intersection density and 2006 census density, income, renter and car-free commute shares,\n",
-      "within ", caliper_sd, " SD of the logit propensity score (all covariates and borough).\n",
+      ":1 without replacement, exact on borough, road group (local, collector, artery),\n",
+      "renovation permit in each year 2000-2003 and the number of 2000-2003 years with any permit; 
+then Mahalanobis distance on the segment's metro distance, intersection density\n",
+      "and 2006 census density, income, renter and car-free commute shares, within ", caliper_sd, " SD of the logit propensity score (all covariates and borough).\n",
       "Dark bars: pointwise 95% CI; light bars: sup-t uniform 95% band. SEs clustered by 1 km grid cell (",
       uniqueN(est$grid), " clusters, ", uniqueN(est[treat == 1, grid]), " with treated addresses); p-values from a wild ",
       "cluster restricted bootstrap with Webb weights, B = ", n_boot, ".\n",
+      if (use_sample != "all") paste0("Sample: ", use_sample, " addresses, classified from the building type of their permits issued before 2004.\n") else "",
       "Addresses with permit coverage 2000-2017. Source: Ville de Montréal, adresses ponctuelles, permis de construction, ",
       "2017 pedestrian-street catalog; Statistics Canada 2006 Census; OpenStreetMap."
     )
@@ -375,10 +411,10 @@ fig <- ggplot(plot_es, aes(e, att)) +
     plot.title = element_text(size = 11, face = "bold", colour = "#1f1f1e"),
     plot.caption = element_text(size = 7, colour = "#6b6b68", hjust = 0)
   )
-ggsave(fig_path, fig, width = 11, height = 5.8, device = "pdf")
+ggsave(fig_path, fig, width = 11, height = 6, device = "pdf")
 
 saveRDS(list(matchit = m, balance = smd, sa = sa, sa_no_new_build = sa_no_new,
              summary = summary_tab,
              sample = addr),
-        file.path(out_dir, "04_matched_es_addresses.rds"))
+        file.path(out_dir, paste0("04_matched_es_addresses", suffix, ".rds")))
 message("Saved ", fig_path)

@@ -24,6 +24,13 @@
 # building, renumbering) is in the universe, and an address that disappeared
 # before 2020 is not. first_construction_year flags the first.
 #
+# building_use classifies each address from the building type
+# (description_type_batiment) of its permits issued before use_cutoff, so it
+# is fixed before any address is treated: residential, business (commercial,
+# service, industrial), mixed (mixed-use buildings, or both residential and
+# business permits), other (public, institutional, ...), or NA without a
+# permit before use_cutoff.
+#
 # Run from the repository root, after data/clean_montreal_street_panel.R:
 #   Rscript data/clean_address_panel.R
 #
@@ -78,7 +85,7 @@ if (startsWith(readLines(permits_path, n = 1, warn = FALSE), "version https://gi
 }
 permits <- fread(permits_path, encoding = "UTF-8",
                  select = c("no_demande", "date_emission", "code_type_base_demande",
-                            "emplacement", "longitude", "latitude"),
+                            "emplacement", "longitude", "latitude", "description_type_batiment"),
                  colClasses = c(no_demande = "character"))
 seg_match <- fread(file.path(processed_dir, "permit_segment_matches.csv"),
                    select = c("no_demande", "ID_TRC"),
@@ -136,7 +143,8 @@ cand[, n_cand := .N, by = pid]
 setorder(cand, pid, dist)
 best <- cand[, .SD[1], by = pid][(!is.na(dist) & dist <= max_match_dist) | (is.na(dist) & n_cand == 1)]
 
-matches <- best[permits[, .(pid, no_demande, year, permit_type, emplacement, loc_source)], on = "pid"]
+matches <- best[permits[, .(pid, no_demande, year, permit_type, emplacement, loc_source,
+                            building_type = description_type_batiment)], on = "pid"]
 matches[, method := fifelse(is.na(ID_ADRESSE), "unmatched", "address")]
 matches[, dist_to_permit_m := round(dist, 1)]
 fwrite(matches[order(pid), .(no_demande, year, permit_type, emplacement, ID_ADRESSE,
@@ -193,6 +201,19 @@ i <- match(pts_sf$ID_ADRESSE, hist$ID_ADRESSE)
 pts_sf$permits_2000_2017 <- fcoalesce(hist$permits_2000_2017[i], 0L)
 pts_sf$first_permit_year <- hist$first_permit_year[i]
 pts_sf$first_construction_year <- hist$first_construction_year[i]
+
+use_cutoff <- 2004  # first treatment cohort
+bt <- matches[method == "address" & year < use_cutoff,
+              .(ID_ADRESSE, type = stri_trans_general(tolower(building_type), "Latin-ASCII"))]
+bt[, use := fcase(grepl("mixte|commercial - habitation", type), "mixed",
+                  grepl("^residentiel$|habitation", type), "residential",
+                  grepl("commerc|service|industri", type), "business",
+                  default = "other")]
+use <- bt[, .(building_use = fcase(any(use == "mixed") | (any(use == "residential") & any(use == "business")), "mixed",
+                                   any(use == "residential"), "residential",
+                                   any(use == "business"), "business",
+                                   default = "other")), by = ID_ADRESSE]
+pts_sf$building_use <- use$building_use[match(pts_sf$ID_ADRESSE, use$ID_ADRESSE)]
 pts_sf$X <- NULL; pts_sf$Y <- NULL
 st_write(pts_sf, file.path(processed_dir, "address_points.gpkg"), layer = "address_points",
          delete_dsn = TRUE, quiet = TRUE)
@@ -239,3 +260,5 @@ cat(sprintf("Addresses within 50 m of a permanent pedestrianized segment: %d; wi
 cat(sprintf("Addresses whose first 2000-2017 permit is new construction: %s.\n",
             format(sum(pts_sf$first_construction_year == pts_sf$first_permit_year, na.rm = TRUE),
                    big.mark = ",")))
+cat(sprintf("Building use from permits before %d:\n", use_cutoff))
+print(table(pts_sf$building_use, useNA = "ifany"))

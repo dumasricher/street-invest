@@ -63,7 +63,7 @@ run `git lfs install` and `git lfs pull` to fetch them.
 | `pedestrianization_manual_review.csv` | Treated projects flagged for manual checking |
 | `permit_segment_matches.csv` | One row per permit (all years): matched `ID_TRC`, match method, distance from the permit point to the segment |
 | `permit_borough_coverage.csv` | First year each borough is covered by the permit file |
-| `address_points.gpkg` | One row per address point (EPSG:32188): civic address, street segment `ID_TRC` (see below) and its borough, `segment_method`, `permit_start_year`, distance to the nearest permanent and seasonal pedestrianized segment, permit history 2000-2017 |
+| `address_points.gpkg` | One row per address point (EPSG:32188): civic address, street segment `ID_TRC` (see below) and its borough, `segment_method`, `permit_start_year`, distance to the nearest permanent and seasonal pedestrianized segment, permit history 2000-2017, pre-2004 `building_use` |
 | `address_permit_counts.csv` | Address x year permit counts by type, with the address's `ID_TRC`, 2000-2017, only address-years with at least one permit; other years from `permit_start_year` on are 0 |
 | `permit_address_matches.csv` | One row per permit (all years): matched `ID_ADRESSE`, match method, number of candidates, distance from the permit point |
 
@@ -206,7 +206,14 @@ An address-year is observed from the `permit_start_year` of its segment (see
 above). Caveats: address points are a 2020 snapshot, so
 addresses created after 2000 (new buildings, renumbering) are included and
 addresses that disappeared before 2020 are missing. `first_construction_year`
-flags addresses whose permits include new construction. A point can carry a
+flags addresses whose permits include new construction.
+`building_use` classifies an address from the building type
+(`description_type_batiment`) of its permits issued before 2004, the first
+treatment cohort, so it does not depend on post-treatment permits:
+`residential` (Résidentiel, Habitation), `business` (commercial, retail,
+service, industrial), `mixed` (mixed-use building types, or both residential
+and business permits), `other` (public, institutional, ...), and `NA` for
+addresses with no permit before 2004 (about three quarters of them). A point can carry a
 civic range covering several buildings or a large institution (one address has
 483 permits).
 
