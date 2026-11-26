@@ -9,11 +9,14 @@ From the repository root:
 
 ```sh
 Rscript data/clean_montreal_street_panel.R
+Rscript data/clean_address_panel.R   # address-level permits; needs the outputs above
 ```
 
 Requires R packages `sf`, `lwgeom`, `dplyr` (>= 1.1), `tidyr`, `stringi`
 (and `cancensus`, `jsonlite`, `curl` for `fetch_matching_covariates.R`).
-The run takes about 10 minutes, most of it matching building permits.
+The run takes about 10 minutes, most of it matching building permits;
+`clean_address_panel.R` takes about 6 more. Both source `address_helpers.R`
+(street-name keys).
 
 Inputs:
 
@@ -39,6 +42,13 @@ update `SHA256SUMS.txt`. The STM's own shapefile
 ([stm-traces-des-lignes-de-bus-et-de-metro](https://donnees.montreal.ca/dataset/stm-traces-des-lignes-de-bus-et-de-metro))
 was unavailable when these were fetched, so the stations come from OpenStreetMap.
 
+- `data/raw/address_points.csv`: the City's address points
+  ([adresses-ponctuelles](https://donnees.montreal.ca/dataset/adresses-ponctuelles),
+  snapshot of 2020-12-17), cut to the 283,361 points in the City of Montreal
+  (of 345,978 in the agglomeration) and to the id, street name parts, civic
+  range and MTM-8 coordinates. Written by `data/fetch_address_points.R`;
+  rerun it only to refresh the file, then update `SHA256SUMS.txt`.
+
 Raw data files are stored with Git LFS (see `.gitattributes`). After cloning,
 run `git lfs install` and `git lfs pull` to fetch them.
 
@@ -53,6 +63,9 @@ run `git lfs install` and `git lfs pull` to fetch them.
 | `pedestrianization_manual_review.csv` | Treated projects flagged for manual checking |
 | `permit_segment_matches.csv` | One row per permit (all years): matched `ID_TRC`, match method, distance from the permit point to the segment |
 | `permit_borough_coverage.csv` | First year each borough is covered by the permit file |
+| `address_points.gpkg` | One row per address point (EPSG:32188): civic address, street segment `ID_TRC` (see below) and its borough, `segment_method`, `permit_start_year`, distance to the nearest permanent and seasonal pedestrianized segment, permit history 2000-2017 |
+| `address_permit_counts.csv` | Address x year permit counts by type, with the address's `ID_TRC`, 2000-2017, only address-years with at least one permit; other years from `permit_start_year` on are 0 |
+| `permit_address_matches.csv` | One row per permit (all years): matched `ID_ADRESSE`, match method, number of candidates, distance from the permit point |
 
 ## Matching method
 
@@ -168,6 +181,34 @@ population is reported.
 Caveats: road class is the current (2026) geobase class, so it is measured after
 treatment; a pedestrianized street can since have been reclassified (e.g. to
 class 1). The geobase has no street-width field.
+
+## Address-level permits
+
+`clean_address_panel.R` matches each permit to the address point of the same
+street (normalized with the segment matching's key), direction and number
+parity whose civic range contains the permit's number. When several points
+qualify (the same street name in two boroughs, overlapping ranges), the one
+nearest the permit point is kept (or, without coordinates, nearest the
+permit's matched segment), and it must lie within 300 m. There is no spatial
+fallback, so a permit is never given to a neighbouring address.
+
+Of the 283,608 permits issued 2000-2017, 97.4% match an address (demolitions
+82.8%, since a demolished building's number is often gone from the 2020
+snapshot). Matched addresses lie a median 6 m from the permit point (95th
+percentile 56 m).
+
+Each address is assigned the nearest geobase segment of its own street (same
+street key), so a corner address is not given the cross street; 99.7% of
+addresses get one within 100 m. The other 940 get the nearest segment of any
+street (`segment_method`). Segments carry a median of 6 addresses.
+
+An address-year is observed from the `permit_start_year` of its segment (see
+above). Caveats: address points are a 2020 snapshot, so
+addresses created after 2000 (new buildings, renumbering) are included and
+addresses that disappeared before 2020 are missing. `first_construction_year`
+flags addresses whose permits include new construction. A point can carry a
+civic range covering several buildings or a large institution (one address has
+483 permits).
 
 ## Manual mappings
 
