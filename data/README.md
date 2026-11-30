@@ -161,8 +161,8 @@ Civic number `99999` is treated as unknown. Of the 283,608 permits issued in
 23 m from the permit point. The 0.6% beyond 300 m are mostly large lots
 (malls, institutions, industrial sites), where the point is the lot centroid.
 
-The map `figures/map_treated_segments.pdf` is drawn by
-`figures/map_treated_segments.R` from the segments GeoPackage.
+The map of permanent projects, `figures/fig_map_projects.pdf`, is drawn by
+`figures/map_projects.R` from the segments GeoPackage.
 
 ## Matching covariates
 

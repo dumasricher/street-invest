@@ -187,11 +187,12 @@ EOF
 coefficients, SEs, stars, N, number of treated segments, FE and cluster rows.
 Label variables with `dict =`, not raw column names.
 
-**Figures:** ggplot2 in the style of `figures/map_treated_segments.R`: white
-background, ink `#3a3a38`, blues `#86b6ef` to `#0d366b` for ordered
-categories, base size 10, sentence-case axis labels with units, and a caption
-giving the source and sample. Save with
-`ggsave("figures/NAME.pdf", width = , height = , device = "pdf")`.
+**Figures:** ggplot2 with the shared style in `figures/fig_style.R` (source
+it): Latin Modern text, `theme_paper()` or `theme_map()`, the cohort palette
+`cohort_colours` (viridis plasma, readable in grayscale), sentence-case axis
+labels with units. No titles or captions in the figure: those go in the LaTeX
+caption and notes. Save with `save_pdf(plot, "figures/NAME.pdf", height = )`,
+which writes a vector PDF at the 6.5in text width with fonts embedded.
 
 ### Phase 5: Save and check
 

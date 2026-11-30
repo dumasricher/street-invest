@@ -3,8 +3,8 @@
 # segment, 200 m to 1 km, and 1 km to 2 km.
 #
 # Distance is measured from each permit's point (longitude/latitude) to the
-# nearest permanent, dated pedestrianized segment (the segments shown in
-# map_treated_segments.pdf), all treated as of 2017. Permits without
+# nearest permanent, dated pedestrianized segment (the coloured and dark grey
+# segments of fig_map_projects.pdf), all treated as of 2017. Permits without
 # coordinates use the distance from their matched segment. To keep the areas
 # fixed over time, permits are kept only if their matched segment is in the
 # permit coverage (permits_observed == 1) in every year; otherwise boroughs
