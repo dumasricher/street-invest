@@ -13,7 +13,8 @@ Rscript data/clean_address_panel.R   # address-level permits; needs the outputs 
 ```
 
 Requires R packages `sf`, `lwgeom`, `dplyr` (>= 1.1), `tidyr`, `stringi`
-(and `cancensus`, `jsonlite`, `curl` for `fetch_matching_covariates.R`).
+(and `cancensus`, `jsonlite`, `curl` for `fetch_matching_covariates.R`;
+`jsonlite`, `curl` for `fetch_map_layers.R`).
 The run takes about 10 minutes, most of it matching building permits;
 `clean_address_panel.R` takes about 6 more. Both source `address_helpers.R`
 (street-name keys).
@@ -48,6 +49,17 @@ was unavailable when these were fetched, so the stations come from OpenStreetMap
   (of 345,978 in the agglomeration) and to the id, street name parts, civic
   range and MTM-8 coordinates. Written by `data/fetch_address_points.R`;
   rerun it only to refresh the file, then update `SHA256SUMS.txt`.
+
+- `data/raw/admin_boundaries.geojson`: borough and linked-city outlines
+  ([limites-administratives-agglomeration](https://donnees.montreal.ca/dataset/limites-administratives-agglomeration)),
+  downloaded 2026-11-29
+- `data/raw/metro_lines_osm.geojson`: metro tracks from OpenStreetMap
+  (Overpass API, `railway=subway` ways without a `service` tag), downloaded
+  2026-11-29
+
+These two are map context only (figures in `figures/`), written by
+`data/fetch_map_layers.R`. Rerun it only to refresh them, then update
+`SHA256SUMS.txt`.
 
 Raw data files are stored with Git LFS (see `.gitattributes`). After cloning,
 run `git lfs install` and `git lfs pull` to fetch them.

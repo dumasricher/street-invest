@@ -1,0 +1,182 @@
+% Preview of the descriptive exhibits (stylized facts) at their printed size,
+% with draft captions and notes. The tables and figures are written by
+%   Rscript analysis/05_descriptives.R     (Tables 1-3, Fig. 2, appendix)
+%   Rscript figures/map_projects.R         (Fig. 1)
+%   Rscript figures/map_matched_zones.R    (Fig. 3)
+% Compile from this folder: latexmk -pdf descriptives_preview.tex
+
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}   % 6.5in text width, as the figures assume
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{xcolor}
+\usepackage[font=small, labelfont=bf, labelsep=period]{caption}
+\usepackage{float}
+
+\graphicspath{{../figures/}}
+\newcommand{\tabpath}{../tables}
+
+% Notes under an exhibit, full width, in footnote size.
+\newcommand{\exhibitnotes}[1]{%
+  \par\smallskip\noindent
+  \begin{minipage}{\linewidth}\footnotesize\textit{Notes:} #1\end{minipage}}
+
+\title{Descriptive exhibits: preview}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ---------------------------------------------------------------------------
+\section*{Main text}
+
+\begin{figure}[H]
+  \centering
+  \caption{Permanent pedestrianization projects in Montreal}
+  \label{fig:map-projects}
+  \includegraphics[width=\linewidth]{fig_map_projects.pdf}
+  \exhibitnotes{Street segments of the 43 permanent pedestrianization projects
+  in the City's 2017 catalog (77 segments), by cohort group: the first year
+  the segment was pedestrianized, temporary pilots included. Legend counts are
+  segments. Coloured segments are in the estimation cohorts (2004--2017);
+  segments pedestrianized before 2000 or with no catalog year are drawn in
+  thin grey. Panel (b) magnifies the boxed area of panel (a), which holds 40
+  of the 77 segments. Context: geobase street centrelines (light grey),
+  borough and linked-city limits (grey), metro tracks (dashed). Seasonal
+  projects are not shown.}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Permanent pedestrianization projects by cohort group}
+  \label{tab:projects}
+  \small
+  \input{\tabpath/tab_projects.tex}
+  \exhibitnotes{Projects of the City's 2017 pedestrian-street catalog closed
+  to traffic year-round, matched to geobase street segments. A project's
+  cohort is the first year any of its segments was pedestrianized, temporary
+  pilots included; columns in italics are outside the estimation cohorts.
+  Temporary-to-permanent projects started as seasonal or temporary pilots;
+  ``Years from pilot to permanent'' is their mean gap. Boroughs counts the
+  distinct boroughs the segments lie in. Treated addresses are the matched
+  treated addresses of Table~\ref{tab:balance}.}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Treated addresses, matched controls and all candidate controls}
+  \label{tab:balance}
+  \small
+  \input{\tabpath/tab_balance.tex}
+  \exhibitnotes{Means, with standard deviations in parentheses. Treated
+  addresses are within 50 m of a permanent segment pedestrianized in
+  2004--2017 (698 of 717 are matched). Candidate controls have no
+  pedestrianization project of either type within 200 m and lie in a borough
+  with treated addresses. Matched controls are the candidates matched to
+  treated addresses, 3 to 1 without replacement: exact on borough, road group,
+  the yearly 2000--2003 renovation-permit indicators and the number of
+  2000--2003 years with any permit, then nearest Mahalanobis distance within a
+  0.2 SD propensity-score caliper. Their statistics use the matching weights.
+  The normalized difference is $(\bar x_T - \bar x_C) / \sqrt{(s_T^2 + s_C^2)/2}$.
+  Street and neighbourhood covariates are those of the address's street
+  segment; census variables are from the 2006 dissemination area.}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \caption{Renovation permits at treated and matched control addresses, by cohort group}
+  \label{fig:renovation-index}
+  \includegraphics[width=\linewidth]{fig_renovation_index.pdf}
+  \exhibitnotes{Share of addresses with at least one renovation
+  (transformation) permit in the year, divided by the same group's mean over
+  2000--2003. Matched controls are weighted by their matching weights and take
+  the cohort of the treated address they are matched to. Shaded years are the
+  cohorts of the group. The two series coincide in 2000--2003 by construction:
+  matching is exact on the yearly renovation indicators (the pre-period rate
+  is 0.032 in both groups).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \caption{Treatment zones and the location of matched controls}
+  \label{fig:map-zones}
+  \includegraphics[width=\linewidth]{fig_map_matched_zones.pdf}
+  \exhibitnotes{Panel (a): 1 km grid cells, the clusters of the event-study
+  standard errors, shaded by the number of matched control addresses they hold;
+  treated segments (permanent, cohorts 2004--2017) in colour. Panel (b): the
+  boxed area of panel (a), in the Plateau-Mont-Royal. Addresses within 50 m of
+  a treated segment are treated; addresses within 200 m of any
+  pedestrianization project, permanent or seasonal and of any year, cannot be
+  controls. Points are the treated and matched control addresses in the
+  window. Metro tracks are dashed.}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Building permits in the matched address sample, 2000--2017}
+  \label{tab:permit-outcomes}
+  \small
+  \input{\tabpath/tab_permit_outcomes.tex}
+  \exhibitnotes{49,194 address-years: the 698 treated and 2,035 matched
+  control addresses, 2000--2017, unweighted. Renovation permits are
+  transformation permits (type TR), the headline outcome. ``Share of
+  addresses ever $>0$'' is the share of addresses with at least one such
+  permit over 2000--2017.}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\clearpage
+\appendix
+\section*{Appendix}
+
+\begin{figure}[H]
+  \centering
+  \caption{Building permits issued in Montreal, 1990--2025}
+  \label{fig:citywide-permits}
+  \includegraphics[width=\linewidth]{fig_citywide_permits.pdf}
+  \exhibitnotes{All permits in the City's open-data permit file, by year of
+  issue and type. The shaded years, 2000--2017, are the estimation window.
+  Boroughs enter the file in different years (Table~\ref{tab:coverage}).}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Permit matching to street segments and address points, 2000--2017}
+  \label{tab:match-rates}
+  \small
+  \input{\tabpath/tab_match_rates.tex}
+  \exhibitnotes{Permits issued in 2000--2017. A permit is matched to a street
+  segment by its address, or failing that by the named street near its
+  location, the address gap, or the nearest segment; ``By address'' is the
+  share matched by address alone. An address point is matched by civic number
+  and street. Median distance is between the permit's location and its matched
+  address point.}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{First year of permit coverage by borough}
+  \label{tab:coverage}
+  \small
+  \input{\tabpath/tab_borough_coverage.tex}
+  \exhibitnotes{First year with permits in the City's file. Addresses enter the
+  sample only if their borough is covered from 2000.}
+\end{table}
+
+{\centering\small
+\captionof{table}{Permanent pedestrianization projects}\label{tab:project-list}}
+{\setlength{\tabcolsep}{4pt}\input{\tabpath/tab_project_list.tex}}
+\exhibitnotes{One row per permanent project of the 2017 catalog. First year
+includes temporary pilots. Segments and length are the matched geobase
+segments. ``Review'' flags projects whose match was checked by hand: unmatched,
+not matched at both catalog limits, or with a matched length far from the
+catalog length.}
+
+\end{document}
