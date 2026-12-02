@@ -10,9 +10,10 @@ From the repository root:
 ```sh
 Rscript data/clean_montreal_street_panel.R
 Rscript data/clean_address_panel.R   # address-level permits; needs the outputs above
+Rscript data/build_location_rasters.R   # CNN raster maps; needs both outputs above
 ```
 
-Requires R packages `sf`, `lwgeom`, `dplyr` (>= 1.1), `tidyr`, `stringi`
+Requires R packages `sf`, `lwgeom`, `dplyr` (>= 1.1), `tidyr`, `stringi`, `terra` (for `build_location_rasters.R`)
 (and `cancensus`, `jsonlite`, `curl` for `fetch_matching_covariates.R`;
 `jsonlite`, `curl` for `fetch_map_layers.R`).
 The run takes about 10 minutes, most of it matching building permits;
@@ -78,6 +79,8 @@ run `git lfs install` and `git lfs pull` to fetch them.
 | `address_points.gpkg` | One row per address point (EPSG:32188): civic address, street segment `ID_TRC` (see below) and its borough, `segment_method`, `permit_start_year`, distance to the nearest permanent and seasonal pedestrianized segment, permit history 2000-2017, pre-2004 `building_use` |
 | `address_permit_counts.csv` | Address x year permit counts by type, with the address's `ID_TRC`, 2000-2017, only address-years with at least one permit; other years from `permit_start_year` on are 0 |
 | `permit_address_matches.csv` | One row per permit (all years): matched `ID_ADRESSE`, match method, number of candidates, distance from the permit point |
+| `location_raster.tif` | Pre-treatment raster maps of the island at 25 m cells for the location-score CNN (see below) |
+| `segment_midpoints.csv` | One row per segment: midpoint, raster row and column, borough, 1 km grid cell, treatment flags and distances |
 
 ## Matching method
 
@@ -228,6 +231,28 @@ and business permits), `other` (public, institutional, ...), and `NA` for
 addresses with no permit before 2004 (about three quarters of them). A point can carry a
 civic range covering several buildings or a large institution (one address has
 483 permits).
+
+## Location-score rasters
+
+`build_location_rasters.R` (run after the two cleaners, under a minute)
+writes the inputs of the location-score CNN
+(`analysis/06_location_score_cnn.R`). `location_raster.tif` is a float32
+GeoTIFF in EPSG:32188 at 25 m cells, covering the street network plus a 1 km
+margin, with one band per layer:
+
+| Band | Content |
+|---|---|
+| `road_local`, `road_collector`, `road_artery` | Metres of centreline of that road group in the cell. Pedestrian ways and the other minor classes count as local (the build stops if a pedestrianized segment would enter as a pedestrian way), so a street reclassified after pedestrianization is not given away |
+| `addresses` | Address points (2020 snapshot) in the cell |
+| `permits_construction`, `_transformation`, `_demolition`, `_certificate` | Permits issued 2000-2003, by type, at the permit's coordinates (or its matched segment's midpoint when it has none) |
+| `dist_metro` | Distance from the cell centre to the nearest of the 65 island metro stations (m) |
+| `pop_density`, `median_income`, `renter_share`, `carfree_share` | 2006 Census values of the DA covering the cell centre (`NA` outside any DA or where suppressed) |
+
+All bands describe the city before the first treatment cohort (2004), except
+the address snapshot, the current road class (relabelled as above) and the
+2006 census, as for the matching covariates. `segment_midpoints.csv` gives each
+segment's midpoint (half its length along the line) and the raster cell that
+holds it, so a 40 x 40 window (1 km) around it lies inside the raster.
 
 ## Manual mappings
 

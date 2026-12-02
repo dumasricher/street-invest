@@ -39,18 +39,31 @@
 #   restricted bootstrap p-values (Webb weights) by 1 km grid cell.
 #   Robustness: the same without addresses whose first 2000-2017 permit is
 #   new construction (addresses that may not have existed in 2000).
+# - Optional third argument `cnn` (default `ps`): match instead on the
+#   location score of the address's segment, from the CNN of
+#   analysis/06_location_score_cnn.R (out-of-fold, pre-treatment maps).
+#   3:1 nearest neighbour on the logit of the location score, without
+#   replacement, with the same exact matches, a 0.2 SD caliper on that logit,
+#   and no Mahalanobis step. The run also reports the held-out AUC of the
+#   location score and of the logit propensity score (refit out of fold on
+#   the CNN's grid-cluster folds) for treated vs candidate-control addresses,
+#   and how much the matched sample changes with the second-seed scores.
+#   analysis/07_compare_matching.R then compares the two matchings.
 #
 # Run from the repository root, after data/clean_address_panel.R:
 #   Rscript analysis/04_matched_es_addresses.R            # permanent
 #   Rscript analysis/04_matched_es_addresses.R seasonal   # seasonal
 #   Rscript analysis/04_matched_es_addresses.R permanent business   # subsample
+#   Rscript analysis/04_matched_es_addresses.R permanent all cnn    # location score
 #
 # Inputs:  data/processed/address_points.gpkg,
 #          data/processed/address_permit_counts.csv,
-#          data/processed/montreal_street_segments.gpkg
-# Outputs: figures/es_addresses_renovation[_seasonal][_use].pdf,
-#          analysis/output/04_matched_es_addresses[_seasonal][_use].rds,
-#          analysis/output/diagnostics/04_pscore_addresses[_seasonal][_use].pdf
+#          data/processed/montreal_street_segments.gpkg,
+#          analysis/output/location_scores[_seed2].csv (cnn mode)
+# Outputs: figures/es_addresses_renovation[_seasonal][_use][_cnn].pdf,
+#          analysis/output/04_matched_es_addresses[_seasonal][_use][_cnn].rds,
+#          analysis/output/diagnostics/04_pscore_addresses[_seasonal][_use].pdf (ps) or
+#          04_location_score_addresses[_seasonal][_use]_cnn.pdf (cnn)
 
 suppressPackageStartupMessages({
   library(sf)
@@ -67,13 +80,18 @@ set.seed(20261126)  # matching ties, sup-t draws and bootstrap weights
 args <- commandArgs(TRUE)
 treatment <- if (length(args) >= 1) args[1] else "permanent"
 use_sample <- if (length(args) >= 2) args[2] else "all"
-stopifnot(treatment %in% c("permanent", "seasonal"), use_sample %in% c("all", "residential", "business"))
+matching <- if (length(args) >= 3) args[3] else "ps"
+stopifnot(treatment %in% c("permanent", "seasonal"), use_sample %in% c("all", "residential", "business"),
+          matching %in% c("ps", "cnn"))
 suffix <- paste0(if (treatment == "seasonal") "_seasonal" else "",
-                 if (use_sample != "all") paste0("_", use_sample) else "")
+                 if (use_sample != "all") paste0("_", use_sample) else "",
+                 if (matching == "cnn") "_cnn" else "")
 
 points_path   <- file.path("data", "processed", "address_points.gpkg")
 counts_path   <- file.path("data", "processed", "address_permit_counts.csv")
 segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
+score_path    <- file.path("analysis", "output", "location_scores.csv")
+score2_path   <- file.path("analysis", "output", "location_scores_seed2.csv")
 out_dir       <- file.path("analysis", "output")
 diag_dir      <- file.path(out_dir, "diagnostics")
 fig_path      <- file.path("figures", paste0("es_addresses_renovation", suffix, ".pdf"))
@@ -82,7 +100,7 @@ pre_years     <- 2000:2003
 treat_radius  <- 50     # treated: within this distance of a treated segment, metres
 control_clear <- 200    # controls: no pedestrianized segment within this, metres
 match_ratio   <- 3
-caliper_sd    <- 0.2    # in SD of the logit propensity score
+caliper_sd    <- 0.2    # in SD of the matching score's logit (propensity or location score)
 grid_size     <- 1000   # cluster cells, metres
 never         <- 10000  # sunab code for never-treated
 event_window  <- c(-6, 8)
@@ -193,19 +211,49 @@ print(addr[, table(road_group, treat)])
 cat(sprintf("Candidate sample: %d treated, %d controls, %d boroughs\n",
             addr[treat == 1, .N], addr[treat == 0, .N], nlevels(addr$borough)))
 
+# ---- Location score (cnn mode) -----------------------------------------------
+
+# Each address takes its segment's out-of-fold location score and fold.
+read_scores <- function(path) {
+  sc <- fread(path, colClasses = c(ID_TRC = "character"))[treatment_type == treatment]
+  stopifnot(!anyDuplicated(sc$ID_TRC))
+  sc[, .(ID_TRC, location_score, fold)]
+}
+logit_clamped <- function(p) qlogis(pmin(pmax(p, 1e-6), 1 - 1e-6))
+if (matching == "cnn") {
+  stopifnot(file.exists(score_path))
+  addr <- read_scores(score_path)[addr, on = "ID_TRC"]
+  if (anyNA(addr$location_score)) {
+    stop(addr[is.na(location_score), .N], " candidate addresses have no location score; rerun analysis/06_location_score_cnn.R")
+  }
+  addr[, logit_location_score := logit_clamped(location_score)]
+}
+
 # ---- Matching ----------------------------------------------------------------
 
-m <- matchit(reformulate(c(names(covariates), "road_group", "borough"), response = "treat"),
-             data = as.data.frame(addr), method = "nearest", distance = "glm",
-             link = "linear.logit", ratio = match_ratio, replace = FALSE,
-             caliper = caliper_sd, std.caliper = TRUE,
-             exact = reformulate(exact_vars), mahvars = reformulate(mahal_vars))
+match_formula <- reformulate(c(names(covariates), "road_group", "borough"), response = "treat")
+match_on_location_score <- function(logit_score) {
+  matchit(match_formula, data = as.data.frame(addr), method = "nearest", distance = logit_score,
+          ratio = match_ratio, replace = FALSE, caliper = caliper_sd, std.caliper = TRUE,
+          exact = reformulate(exact_vars))
+}
+if (matching == "ps") {
+  m <- matchit(match_formula,
+               data = as.data.frame(addr), method = "nearest", distance = "glm",
+               link = "linear.logit", ratio = match_ratio, replace = FALSE,
+               caliper = caliper_sd, std.caliper = TRUE,
+               exact = reformulate(exact_vars), mahvars = reformulate(mahal_vars))
+} else {
+  m <- match_on_location_score(addr$logit_location_score)
+}
+score_col <- if (matching == "ps") "logit_ps" else "logit_location_score"
+score_label <- if (matching == "ps") "Propensity score (logit)" else "Location score (logit)"
 print(m)
 bal <- summary(m, un = TRUE, standardize = TRUE)
 bal_rows <- c("distance", names(covariates), paste0("road_group", c("local", "collector", "artery")))
 smd <- data.table(
   variable = bal_rows,
-  label = c("Propensity score (logit)", unname(covariates), paste("Road group:", c("local", "collector", "artery"))),
+  label = c(score_label, unname(covariates), paste("Road group:", c("local", "collector", "artery"))),
   smd_before = bal$sum.all[bal_rows, "Std. Mean Diff."],
   smd_after = bal$sum.matched[bal_rows, "Std. Mean Diff."],
   var_ratio_after = bal$sum.matched[bal_rows, "Var. Ratio"]
@@ -214,22 +262,72 @@ cat("\nBalance: standardized mean differences before and after matching\n")
 print(smd, digits = 3)
 print(bal$nn)
 
-addr[, `:=`(logit_ps = m$distance, weight = m$weights)]
+addr[, (score_col) := m$distance]
+addr[, weight := m$weights]
 cat(sprintf("\nMatched: %d treated, %d controls; %d treated unmatched (no control in their exact cell within the caliper)\n",
             addr[weight > 0 & treat == 1, .N], addr[weight > 0 & treat == 0, .N],
             addr[treat == 1 & weight == 0, .N]))
 cat(sprintf("Max abs SMD after matching (excluding the score): %.3f\n", max(abs(smd$smd_after[-1]))))
 
-ps_plot <- rbind(addr[, .(logit_ps, weight = 1, group, stage = "Before matching")],
-                 addr[weight > 0, .(logit_ps, weight, group, stage = "After matching")])
-ps_plot[, `:=`(stage = factor(stage, c("Before matching", "After matching")),
+# Held-out AUC for treated vs candidate-control addresses, on the CNN's
+# grid-cluster folds: the location score is already out of fold; the logit
+# propensity score (same specification as the ps matching) is refit on the
+# other four folds. Columns of a borough absent from the training folds get 0.
+auc <- function(score, y) {
+  rk <- rank(score)
+  (sum(rk[y == 1]) - sum(y == 1) * (sum(y == 1) + 1) / 2) / (sum(y == 1) * sum(y == 0))
+}
+auc_tab <- NULL; seed2 <- NULL
+if (matching == "cnn") {
+  X_ps <- model.matrix(match_formula, addr)
+  oof_ps <- numeric(nrow(addr))
+  for (k in sort(unique(addr$fold))) {
+    tr <- addr$fold != k
+    keep <- colSums(abs(X_ps[tr, , drop = FALSE])) > 0
+    fit <- suppressWarnings(glm.fit(X_ps[tr, keep, drop = FALSE], addr$treat[tr], family = binomial()))
+    b <- fit$coefficients; b[is.na(b)] <- 0
+    oof_ps[!tr] <- drop(X_ps[!tr, keep, drop = FALSE] %*% b)
+  }
+  auc_tab <- data.table(
+    score = c("Location score", "Propensity score (logit)"),
+    auc_heldout = c(auc(addr$logit_location_score, addr$treat), auc(oof_ps, addr$treat)))
+  addr[, logit_ps_oof := oof_ps]
+  cat(sprintf("\nHeld-out AUC, treated vs candidate controls (%d folds of 1 km grid cells):\n",
+              uniqueN(addr$fold)))
+  print(auc_tab, digits = 3)
+
+  # Second-seed location scores: how much does the matched sample move?
+  if (file.exists(score2_path)) {
+    sc2 <- read_scores(score2_path)
+    ls2 <- logit_clamped(sc2$location_score[match(addr$ID_TRC, sc2$ID_TRC)])
+    stopifnot(!anyNA(ls2))
+    m2 <- match_on_location_score(ls2)
+    c1 <- addr$ID_ADRESSE[addr$treat == 0 & m$weights > 0]
+    c2 <- addr$ID_ADRESSE[addr$treat == 0 & m2$weights > 0]
+    seed2 <- data.table(
+      cor_logit_score = cor(addr$logit_location_score, ls2),
+      treated_matched_seed1 = sum(addr$treat == 1 & m$weights > 0),
+      treated_matched_seed2 = sum(addr$treat == 1 & m2$weights > 0),
+      controls_seed1 = length(c1), controls_seed2 = length(c2),
+      controls_shared = length(intersect(c1, c2)),
+      controls_jaccard = length(intersect(c1, c2)) / length(union(c1, c2)))
+    cat("\nSecond-seed location scores: correlation and matched-control overlap with the main seed\n")
+    print(seed2, digits = 3)
+  }
+}
+
+score_plot <- rbind(addr[, .(score = get(score_col), weight = 1, group, stage = "Before matching")],
+                    addr[weight > 0, .(score = get(score_col), weight, group, stage = "After matching")])
+score_plot[, `:=`(stage = factor(stage, c("Before matching", "After matching")),
                weight = weight / sum(weight)), by = .(stage, group)]
-ggsave(file.path(diag_dir, paste0("04_pscore_addresses", suffix, ".pdf")),
-       ggplot(ps_plot, aes(logit_ps, weight = weight, colour = group, fill = group)) +
+score_file <- if (matching == "ps") "04_pscore_addresses" else "04_location_score_addresses"
+ggsave(file.path(diag_dir, paste0(score_file, suffix, ".pdf")),
+       ggplot(score_plot, aes(score, weight = weight, colour = group, fill = group)) +
          geom_density(alpha = 0.25) + facet_wrap(~stage, scales = "free_y") +
          scale_colour_manual(values = c(treated = "#0d366b", control = "#86b6ef")) +
          scale_fill_manual(values = c(treated = "#0d366b", control = "#86b6ef")) +
-         labs(x = "Logit propensity score", y = "Density", colour = NULL, fill = NULL) +
+         labs(x = if (matching == "ps") "Logit propensity score" else "Logit location score",
+              y = "Density", colour = NULL, fill = NULL) +
          theme_minimal(base_size = 9) + theme(legend.position = "top"),
        width = 8, height = 4, device = "pdf")
 
@@ -381,7 +479,8 @@ fig <- ggplot(plot_es, aes(e, att)) +
     x = sprintf("Years since the first %s pedestrianization within %g m", treatment, treat_radius),
     y = "ATT on P(renovation permit in the year)",
     caption = paste0(
-      "Sun-Abraham event study on a propensity-score matched sample (never-treated matched controls), address and year ",
+      "Sun-Abraham event study on a ", if (matching == "ps") "propensity-score" else "location-score",
+      " matched sample (never-treated matched controls), address and year ",
       "fixed effects, matching weights, base year -1 (hollow point).\n",
       "Treated: ", n_treated, " addresses within ", treat_radius, " m of a ", treatment, " pedestrianized segment",
       if (treatment == "seasonal") paste0(" (none within ", treat_radius, " m of a permanent one; cohort = first summer closure)") else "",
@@ -389,9 +488,14 @@ fig <- ggplot(plot_es, aes(e, att)) +
       min(est$cohort), "-", max(est$cohort[est$cohort != never]), ".\nControls: ", n_control,
       " addresses with no pedestrianized segment within ", control_clear, " m, matched ", match_ratio,
       ":1 without replacement, exact on borough, road group (local, collector, artery),\n",
-      "renovation permit in each year 2000-2003 and the number of 2000-2003 years with any permit; 
-then Mahalanobis distance on the segment's metro distance, intersection density\n",
-      "and 2006 census density, income, renter and car-free commute shares, within ", caliper_sd, " SD of the logit propensity score (all covariates and borough).\n",
+      "renovation permit in each year 2000-2003 and the number of 2000-2003 years with any permit; ",
+      if (matching == "ps") paste0(
+        "\nthen Mahalanobis distance on the segment's metro distance, intersection density\n",
+        "and 2006 census density, income, renter and car-free commute shares, within ", caliper_sd,
+        " SD of the logit propensity score (all covariates and borough).\n")
+      else paste0(
+        "then nearest neighbour\non the logit location score of the address's segment (out-of-fold CNN on ",
+        "pre-treatment maps), within ", caliper_sd, " SD of it.\n"),
       "Dark bars: pointwise 95% CI; light bars: sup-t uniform 95% band. SEs clustered by 1 km grid cell (",
       uniqueN(est$grid), " clusters, ", uniqueN(est[treat == 1, grid]), " with treated addresses); p-values from a wild ",
       "cluster restricted bootstrap with Webb weights, B = ", n_boot, ".\n",
@@ -415,6 +519,6 @@ ggsave(fig_path, fig, width = 11, height = 6, device = "pdf")
 
 saveRDS(list(matchit = m, balance = smd, sa = sa, sa_no_new_build = sa_no_new,
              summary = summary_tab,
-             sample = addr),
+             sample = addr, matching = matching, auc = auc_tab, seed2 = seed2),
         file.path(out_dir, paste0("04_matched_es_addresses", suffix, ".rds")))
 message("Saved ", fig_path)

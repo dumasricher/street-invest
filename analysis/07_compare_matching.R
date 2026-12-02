@@ -1,0 +1,174 @@
+# Compare the two matchings of the address event study: the headline
+# propensity-score matching (`ps`) and the CNN location-score matching
+# (`cnn`) of analysis/04_matched_es_addresses.R, on the same candidate sample.
+#
+# Exhibits (titles and notes belong in LaTeX):
+# - figures/cmp_balance[_seasonal].pdf: absolute standardized mean
+#   differences of the covariates, before and after each matching
+# - figures/cmp_es[_seasonal].pdf: event-study coefficients and pointwise 95%
+#   CIs under both matchings, overlaid
+# - figures/cmp_map_controls[_seasonal].pdf: treated addresses and the
+#   matched controls under each matching
+# - figures/cmp_location_score[_seasonal].pdf: logit location score of
+#   treated addresses and candidate controls, before matching and after each
+#   matching
+# The three checks fixed before seeing post-period estimates are printed
+# together: (1) higher held-out AUC for the location score, (2) balance at
+# least as good (max |SMD| after matching, covariates only), (3) flatter
+# pre-trends (higher pre-trend bootstrap p).
+#
+# Run from the repository root, after both runs of script 04:
+#   Rscript analysis/04_matched_es_addresses.R permanent all ps
+#   Rscript analysis/04_matched_es_addresses.R permanent all cnn
+#   Rscript analysis/07_compare_matching.R            # permanent
+#   Rscript analysis/07_compare_matching.R seasonal
+#
+# Inputs:  analysis/output/04_matched_es_addresses[_seasonal][_cnn].rds,
+#          data/processed/address_points.gpkg,
+#          data/processed/montreal_street_segments.gpkg
+# Outputs: the four figures above, analysis/output/07_compare_matching[_seasonal].rds
+
+suppressPackageStartupMessages({
+  library(sf)
+  library(data.table)
+  library(ggplot2)
+})
+source(file.path("figures", "fig_style.R"))
+
+# ---- Settings ----------------------------------------------------------------
+
+args <- commandArgs(TRUE)
+treatment <- if (length(args) >= 1) args[1] else "permanent"
+stopifnot(treatment %in% c("permanent", "seasonal"))
+suffix <- if (treatment == "seasonal") "_seasonal" else ""
+out_dir <- file.path("analysis", "output")
+fig_dir <- "figures"
+points_path   <- file.path("data", "processed", "address_points.gpkg")
+segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
+map_margin <- 500  # metres around the matched addresses
+matching_labels <- c(ps = "Propensity-score matching", cnn = "Location-score matching")
+
+runs <- lapply(c(ps = "", cnn = "_cnn"), function(s) {
+  path <- file.path(out_dir, paste0("04_matched_es_addresses", suffix, s, ".rds"))
+  if (!file.exists(path)) stop("Missing ", path, "; run analysis/04_matched_es_addresses.R first")
+  readRDS(path)
+})
+stopifnot(identical(runs$ps$matching, "ps"), identical(runs$cnn$matching, "cnn"),
+          setequal(runs$ps$sample$ID_ADRESSE, runs$cnn$sample$ID_ADRESSE))
+
+# ---- Checks ------------------------------------------------------------------
+
+max_smd <- function(r) max(abs(r$balance$smd_after[-1]))
+main_row <- function(r) r$summary[sample == "main"]
+auc <- runs$cnn$auc
+checks <- data.table(
+  check = c("Held-out AUC", "Max |SMD| after matching", "Pre-trend bootstrap p"),
+  ps = c(auc[score == "Propensity score (logit)", auc_heldout], max_smd(runs$ps),
+         main_row(runs$ps)$pretrend_p_boot),
+  cnn = c(auc[score == "Location score", auc_heldout], max_smd(runs$cnn),
+          main_row(runs$cnn)$pretrend_p_boot)
+)
+checks[, cnn_better := c(cnn[1] > ps[1], cnn[2] <= ps[2], cnn[3] > ps[3])]
+counts <- rbindlist(lapply(runs, function(r) r$sample[, .(
+  treated_matched = sum(treat == 1 & weight > 0), treated_unmatched = sum(treat == 1 & weight == 0),
+  controls_matched = sum(treat == 0 & weight > 0))]), idcol = "matching")
+estimates <- rbindlist(lapply(runs, main_row), idcol = "matching")
+pre_flat <- rbindlist(lapply(runs, function(r) r$sa$es$es[e < -1, .(mean_abs_pre = mean(abs(att)))]),
+                      idcol = "matching")
+cat(sprintf("Treatment: %s\n\nMatched samples:\n", treatment))
+print(counts)
+cat("\nEstimates (main sample):\n")
+print(estimates[pre_flat, on = "matching"], digits = 3)
+cat("\nPre-registered checks (cnn_better = the location score passes):\n")
+print(checks, digits = 3)
+if (!is.null(runs$cnn$seed2)) {
+  cat("\nSecond-seed location scores:\n")
+  print(runs$cnn$seed2, digits = 3)
+}
+
+# ---- Balance -----------------------------------------------------------------
+
+bal <- rbindlist(lapply(runs, function(r) r$balance[-1]), idcol = "matching")
+bal <- rbind(bal[matching == "ps", .(label, matching = "Before matching", smd = abs(smd_before))],
+             bal[, .(label, matching = matching_labels[matching], smd = abs(smd_after))])
+bal[, `:=`(matching = factor(matching, c("Before matching", matching_labels)),
+           label = factor(label, rev(unique(runs$ps$balance$label[-1]))))]
+fig_bal <- ggplot(bal, aes(smd, label, colour = matching, shape = matching)) +
+  geom_vline(xintercept = 0.1, colour = border_colour, linewidth = 0.3, linetype = "22") +
+  geom_point(size = 1.8) +
+  scale_colour_manual(values = setNames(c(border_colour, control_colour, treated_colour),
+                                        levels(bal$matching))) +
+  scale_shape_manual(values = setNames(c(1, 16, 17), levels(bal$matching))) +
+  labs(x = "Absolute standardized mean difference", y = NULL, colour = NULL, shape = NULL) +
+  theme_paper() + theme(legend.position = "top")
+save_pdf(fig_bal, file.path(fig_dir, paste0("cmp_balance", suffix, ".pdf")), height = 4)
+
+# ---- Event study -------------------------------------------------------------
+
+es <- rbindlist(lapply(runs, function(r) r$sa$es$es), idcol = "matching")
+es[, matching := factor(matching_labels[matching], matching_labels)]
+dodge <- position_dodge(width = 0.4)
+fig_es <- ggplot(es, aes(e, att, colour = matching, shape = matching)) +
+  geom_hline(yintercept = 0, colour = border_colour, linewidth = 0.3) +
+  geom_vline(xintercept = -0.5, colour = border_colour, linewidth = 0.3, linetype = "22") +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0, linewidth = 0.6, position = dodge) +
+  geom_point(size = 1.6, position = dodge) +
+  scale_colour_manual(values = setNames(c(control_colour, treated_colour), matching_labels)) +
+  scale_shape_manual(values = setNames(c(16, 17), matching_labels)) +
+  scale_x_continuous(breaks = seq(min(es$e), max(es$e), 2)) +
+  labs(x = "Years since pedestrianization", y = "ATT on P(renovation permit in the year)",
+       colour = NULL, shape = NULL) +
+  theme_paper() + theme(legend.position = "top")
+save_pdf(fig_es, file.path(fig_dir, paste0("cmp_es", suffix, ".pdf")), height = 3.6)
+
+# ---- Map ---------------------------------------------------------------------
+
+pts <- st_read(points_path, layer = "address_points", quiet = TRUE)
+xy <- data.table(ID_ADRESSE = pts$ID_ADRESSE, st_coordinates(pts))
+matched <- rbindlist(lapply(runs, function(r) r$sample[weight > 0, .(ID_ADRESSE, treat)]),
+                     idcol = "matching")
+matched <- xy[matched, on = "ID_ADRESSE"]
+matched[, `:=`(matching = factor(matching_labels[matching], matching_labels),
+               role = factor(ifelse(treat == 1, "Treated", "Matched control"),
+                             c("Matched control", "Treated")))]
+box <- c(xmin = min(matched$X) - map_margin, xmax = max(matched$X) + map_margin,
+         ymin = min(matched$Y) - map_margin, ymax = max(matched$Y) + map_margin)
+segments <- st_read(segments_path, layer = "segments", quiet = TRUE)
+streets <- st_crop(st_geometry(segments), st_bbox(box, crs = st_crs(segments)))
+fig_map <- ggplot() +
+  geom_sf(data = streets, colour = street_colour, linewidth = 0.15) +
+  geom_point(data = matched[order(role)], aes(X, Y, colour = role), size = 0.35, alpha = 0.8) +
+  facet_wrap(~matching) +
+  scale_colour_manual(values = c(`Matched control` = control_colour, Treated = treated_colour)) +
+  coord_sf(xlim = box[c("xmin", "xmax")], ylim = box[c("ymin", "ymax")], expand = FALSE,
+           datum = NA) +
+  guides(colour = guide_legend(override.aes = list(size = 2))) +
+  labs(colour = NULL) +
+  theme_map() + theme(legend.position = "top", strip.text = element_text(size = base_size))
+save_pdf(fig_map, file.path(fig_dir, paste0("cmp_map_controls", suffix, ".pdf")), height = 4.2)
+
+# ---- Location score distribution ----------------------------------------------
+
+cand <- runs$cnn$sample[, .(ID_ADRESSE, treat, logit_location_score, w_cnn = weight)]
+cand[runs$ps$sample, on = "ID_ADRESSE", w_ps := i.weight]
+dens <- rbind(
+  cand[, .(score = logit_location_score, w = 1, treat, stage = "Before matching")],
+  cand[w_ps > 0, .(score = logit_location_score, w = w_ps, treat, stage = matching_labels[["ps"]])],
+  cand[w_cnn > 0, .(score = logit_location_score, w = w_cnn, treat, stage = matching_labels[["cnn"]])]
+)
+dens[, `:=`(group = factor(ifelse(treat == 1, "Treated", "Candidate or matched control"),
+                           c("Candidate or matched control", "Treated")),
+            stage = factor(stage, c("Before matching", matching_labels)))]
+dens[, w := w / sum(w), by = .(stage, group)]
+fig_dens <- ggplot(dens, aes(score, weight = w, colour = group, fill = group)) +
+  geom_density(alpha = 0.25, linewidth = 0.4) +
+  facet_wrap(~stage, scales = "free_y") +
+  scale_colour_manual(values = c(`Candidate or matched control` = control_colour, Treated = treated_colour)) +
+  scale_fill_manual(values = c(`Candidate or matched control` = control_colour, Treated = treated_colour)) +
+  labs(x = "Logit location score", y = "Density", colour = NULL, fill = NULL) +
+  theme_paper() + theme(legend.position = "top")
+save_pdf(fig_dens, file.path(fig_dir, paste0("cmp_location_score", suffix, ".pdf")), height = 2.8)
+
+saveRDS(list(checks = checks, counts = counts, estimates = estimates, pre_flat = pre_flat,
+             auc = auc, seed2 = runs$cnn$seed2, balance = bal, es = es),
+        file.path(out_dir, paste0("07_compare_matching", suffix, ".rds")))
