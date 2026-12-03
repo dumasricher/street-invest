@@ -10,11 +10,13 @@
 #   points, 2000-2003 permits by type, metro distance and 2006 census values.
 #   Windows are not rotated to the street; training uses random 90-degree
 #   turns and mirror flips instead.
-# - One model per treatment type. Positives: every permanent pedestrianized
-#   segment (77: dated, undated and pre-2004) for `permanent`, every seasonal
-#   segment (35) for `seasonal`. Negatives: segments with no pedestrianized
-#   segment of either type within 200 m, in the boroughs with addresses within
-#   50 m of a positive (the candidate-control definition of script 04).
+# - Permanent treatment only. Positives: every permanent pedestrianized
+#   segment (77: dated, undated and pre-2004). Negatives: segments with no
+#   pedestrianized segment of either type within 200 m, in the boroughs with
+#   addresses within 50 m of a positive (the candidate-control definition of
+#   script 04). A seasonal model (35 positives) was tried and dropped: it
+#   failed all three pre-registered checks and was unstable across seeds
+#   (analysis/spec-ledger.md, 2026-12-02).
 #   Segments in between (the exclusion ring) are scored but never trained on.
 # - Network: three 3x3 convolutions (8, 16, 16 channels), each followed by
 #   ReLU and 2x2 max pooling, then dropout and one linear layer to a logit.
@@ -34,7 +36,6 @@
 #
 # Run from the repository root, after data/build_location_rasters.R:
 #   Rscript analysis/06_location_score_cnn.R > analysis/output/06_location_score_cnn.log 2>&1
-#   Rscript analysis/06_location_score_cnn.R permanent   # one treatment type only
 #
 # Inputs:  data/processed/location_raster.tif,
 #          data/processed/segment_midpoints.csv,
@@ -53,9 +54,7 @@ suppressPackageStartupMessages({
 
 # ---- Settings ----------------------------------------------------------------
 
-args <- commandArgs(TRUE)
-treatment_types <- if (length(args) >= 1) args else c("permanent", "seasonal")
-stopifnot(all(treatment_types %in% c("permanent", "seasonal")))
+treatment_types <- "permanent"
 
 raster_path   <- file.path("data", "processed", "location_raster.tif")
 midpoint_path <- file.path("data", "processed", "segment_midpoints.csv")
@@ -119,8 +118,9 @@ mid <- fread(midpoint_path, colClasses = c(ID_TRC = "character"))
 pts <- st_read(points_path, layer = "address_points", quiet = TRUE) |> st_drop_geometry() |> as.data.table()
 
 sample_for <- function(treatment) {
-  positive <- if (treatment == "permanent") mid$ever_treated == 1 else mid$seasonal_segment == 1
-  near <- if (treatment == "permanent") pts$dist_to_treated_m else pts$dist_to_seasonal_m
+  stopifnot(treatment == "permanent")
+  positive <- mid$ever_treated == 1
+  near <- pts$dist_to_treated_m
   boroughs <- unique(pts$borough[near <= treat_radius])
   clear <- mid$dist_to_treated_m > control_clear & mid$dist_to_seasonal_m > control_clear
   s <- mid[positive | borough %in% boroughs]
@@ -322,11 +322,6 @@ for (treatment in treatment_types) {
 
 write_scores <- function(path, which) {
   new <- rbindlist(lapply(results, function(x) x[[which]]$scores))
-  # Keep the other treatment type's rows when only one type was rerun.
-  if (file.exists(path)) {
-    old <- fread(path, colClasses = c(ID_TRC = "character"))
-    new <- rbind(old[!treatment_type %in% treatment_types], new)
-  }
   stopifnot(!anyDuplicated(new[, .(ID_TRC, treatment_type)]))
   fwrite(new, path)
 }

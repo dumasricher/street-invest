@@ -42,6 +42,7 @@
 # - Optional third argument `cnn` (default `ps`): match instead on the
 #   location score of the address's segment, from the CNN of
 #   analysis/06_location_score_cnn.R (out-of-fold, pre-treatment maps).
+#   Permanent treatment only: the seasonal CNN was dropped.
 #   3:1 nearest neighbour on the logit of the location score, without
 #   replacement, with the same exact matches, a 0.2 SD caliper on that logit,
 #   and no Mahalanobis step. The run also reports the held-out AUC of the
@@ -63,7 +64,7 @@
 # Outputs: figures/es_addresses_renovation[_seasonal][_use][_cnn].pdf,
 #          analysis/output/04_matched_es_addresses[_seasonal][_use][_cnn].rds,
 #          analysis/output/diagnostics/04_pscore_addresses[_seasonal][_use].pdf (ps) or
-#          04_location_score_addresses[_seasonal][_use]_cnn.pdf (cnn)
+#          04_location_score_addresses[_use]_cnn.pdf (cnn)
 
 suppressPackageStartupMessages({
   library(sf)
@@ -83,6 +84,9 @@ use_sample <- if (length(args) >= 2) args[2] else "all"
 matching <- if (length(args) >= 3) args[3] else "ps"
 stopifnot(treatment %in% c("permanent", "seasonal"), use_sample %in% c("all", "residential", "business"),
           matching %in% c("ps", "cnn"))
+if (matching == "cnn" && treatment != "permanent") {
+  stop("cnn matching is available for permanent treatment only (the seasonal CNN was dropped)")
+}
 suffix <- paste0(if (treatment == "seasonal") "_seasonal" else "",
                  if (use_sample != "all") paste0("_", use_sample) else "",
                  if (matching == "cnn") "_cnn" else "")

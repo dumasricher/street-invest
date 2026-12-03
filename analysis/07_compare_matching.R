@@ -1,15 +1,16 @@
 # Compare the two matchings of the address event study: the headline
 # propensity-score matching (`ps`) and the CNN location-score matching
 # (`cnn`) of analysis/04_matched_es_addresses.R, on the same candidate sample.
+# Permanent treatment only (the seasonal CNN was dropped).
 #
 # Exhibits (titles and notes belong in LaTeX):
-# - figures/cmp_balance[_seasonal].pdf: absolute standardized mean
+# - figures/cmp_balance.pdf: absolute standardized mean
 #   differences of the covariates, before and after each matching
-# - figures/cmp_es[_seasonal].pdf: event-study coefficients and pointwise 95%
+# - figures/cmp_es.pdf: event-study coefficients and pointwise 95%
 #   CIs under both matchings, overlaid
-# - figures/cmp_map_controls[_seasonal].pdf: treated addresses and the
+# - figures/cmp_map_controls.pdf: treated addresses and the
 #   matched controls under each matching
-# - figures/cmp_location_score[_seasonal].pdf: logit location score of
+# - figures/cmp_location_score.pdf: logit location score of
 #   treated addresses and candidate controls, before matching and after each
 #   matching
 # The three checks fixed before seeing post-period estimates are printed
@@ -20,13 +21,12 @@
 # Run from the repository root, after both runs of script 04:
 #   Rscript analysis/04_matched_es_addresses.R permanent all ps
 #   Rscript analysis/04_matched_es_addresses.R permanent all cnn
-#   Rscript analysis/07_compare_matching.R            # permanent
-#   Rscript analysis/07_compare_matching.R seasonal
+#   Rscript analysis/07_compare_matching.R
 #
-# Inputs:  analysis/output/04_matched_es_addresses[_seasonal][_cnn].rds,
+# Inputs:  analysis/output/04_matched_es_addresses[_cnn].rds,
 #          data/processed/address_points.gpkg,
 #          data/processed/montreal_street_segments.gpkg
-# Outputs: the four figures above, analysis/output/07_compare_matching[_seasonal].rds
+# Outputs: the four figures above, analysis/output/07_compare_matching.rds
 
 suppressPackageStartupMessages({
   library(sf)
@@ -37,10 +37,8 @@ source(file.path("figures", "fig_style.R"))
 
 # ---- Settings ----------------------------------------------------------------
 
-args <- commandArgs(TRUE)
-treatment <- if (length(args) >= 1) args[1] else "permanent"
-stopifnot(treatment %in% c("permanent", "seasonal"))
-suffix <- if (treatment == "seasonal") "_seasonal" else ""
+treatment <- "permanent"
+suffix <- ""
 out_dir <- file.path("analysis", "output")
 fig_dir <- "figures"
 points_path   <- file.path("data", "processed", "address_points.gpkg")
