@@ -19,6 +19,14 @@
 #   pop_density, median_income, renter_share, carfree_share
 #              2006 Census values of the dissemination area (DA) covering the
 #              cell centre (NA outside any DA, or where suppressed)
+#   use_commercial, use_mixed, use_industrial, use_institutional, use_residential
+#              use bands: buildings in the cell by their use from permits
+#              issued 2000-2003 only (borough records start in different
+#              years). A building is a matched address (at the address point)
+#              or, without an address match, the permit's location (as for
+#              the permit bands); it takes one use, by precedence mixed >
+#              commercial > industrial > institutional > residential, and
+#              counts once. Labels from permit_use() in data/address_helpers.R.
 # The raster covers the street network plus a 1 km margin, so a 1 km window
 # around any segment midpoint lies inside it.
 #
@@ -29,17 +37,24 @@
 # Inputs:  data/processed/montreal_street_segments.gpkg,
 #          data/processed/address_points.gpkg,
 #          data/processed/permit_segment_matches.csv,
+#          data/processed/permit_address_matches.csv,
+#          data/processed/location_raster_bands13.tif (pre-use-band raster,
+#            checked against: the first 13 bands must be identical),
 #          data/raw/permis-construction.csv,
 #          data/raw/metro_stations_osm.geojson,
 #          data/raw/census2006_da_montreal.gpkg
 # Outputs: data/processed/location_raster.tif (float32, one band per layer),
-#          data/processed/segment_midpoints.csv
+#          data/processed/segment_midpoints.csv,
+#          data/processed/building_uses_2000_2003.csv (one row per building
+#            in the use bands: key, x, y, use, permit count and years)
 
 suppressPackageStartupMessages({
   library(sf)
   library(terra)
   library(data.table)
+  library(stringi)
 })
+source(file.path("data", "address_helpers.R"))  # permit_use, pre_treatment_buildings
 
 # ---- Settings ----------------------------------------------------------------
 
@@ -51,6 +66,9 @@ seg_match_path <- file.path(processed_dir, "permit_segment_matches.csv")
 permits_path  <- file.path(raw_dir, "permis-construction.csv")
 metro_path    <- file.path(raw_dir, "metro_stations_osm.geojson")
 census_path   <- file.path(raw_dir, "census2006_da_montreal.gpkg")
+addr_match_path <- file.path(processed_dir, "permit_address_matches.csv")
+bands13_path  <- file.path(processed_dir, "location_raster_bands13.tif")
+buildings_path <- file.path(processed_dir, "building_uses_2000_2003.csv")
 raster_path   <- file.path(processed_dir, "location_raster.tif")
 midpoint_path <- file.path(processed_dir, "segment_midpoints.csv")
 crs_metric    <- 32188
@@ -157,6 +175,37 @@ permit_layers <- lapply(names(permit_types), function(t) {
 })
 names(permit_layers) <- paste0("permits_", permit_types)
 
+# ---- Use bands ---------------------------------------------------------------
+
+# Permit labels follow the spec's mapping (issue #7), checked on the raw values.
+stopifnot(identical(
+  permit_use(c("Résidentiel - Mixte", "commercial - habitation", "Commercial", "COMMERCE DE DÉTAIL",
+               "SERVICE", "Services publics", "INDUSTRIE", "Gouvernemental",
+               "Équi.Colle. et Institutionnels", "Communautaire", "public et institutionnel",
+               "HABITATION", "Résidentiel", "Résidentiel", "Industriel", "Résidentiel",
+               "Non", "Usage Multiple", "", NA),
+             c("", "", "", "", "", "", "", "", "", "", "", "", "", "Mixte", "Mixte", "Édifice à bureau",
+               "Catégorisé", "", "", NA)),
+  c("mixed", "mixed", "commercial", "commercial", "commercial", "institutional", "industrial",
+    "institutional", "institutional", "institutional", "institutional", "residential",
+    "residential", "mixed", "mixed", "commercial", NA, NA, NA, NA)))
+
+bld <- pre_treatment_buildings(permits_path, addr_match_path, points_path, seg_match_path,
+                               segments, mid_xy, years = pre_years)
+bld_inside <- !is.na(bld$x) & !is.na(cellFromXY(grid, cbind(bld$x, bld$y)))
+cat(sprintf("Buildings with a use from %d-%d permits: %d (at an address %d, at a permit location %d); dropped (no location or off the grid) %d\n",
+            min(pre_years), max(pre_years), nrow(bld), sum(bld$by_address & bld_inside),
+            sum(!bld$by_address & bld_inside), sum(!bld_inside)))
+bld <- bld[bld_inside]
+print(table(factor(bld$use, levels = use_levels)))
+use_bands <- c("commercial", "mixed", "industrial", "institutional", "residential")  # band order
+use_layers <- lapply(use_bands, function(u) {
+  b <- bld[use == u]
+  count_layer(cbind(b$x, b$y))
+})
+names(use_layers) <- paste0("use_", use_bands)
+fwrite(bld, buildings_path)
+
 # ---- Metro -------------------------------------------------------------------
 
 metro <- st_read(metro_path, quiet = TRUE)
@@ -183,10 +232,24 @@ names(census_layers) <- census_vars
 # ---- Write -------------------------------------------------------------------
 
 layers <- c(road, list(addresses = addresses), permit_layers, list(dist_metro = dist_metro),
-            census_layers)
+            census_layers, use_layers)
 r <- rast(lapply(layers, function(v) setValues(grid, v)))
 names(r) <- names(layers)
+
+# The five use bands are appended; each classified building counts once, in
+# one band; only 2000-2003 permits contribute; the 13 earlier bands are
+# unchanged from the pre-#7 raster.
+stopifnot(nlyr(r) == 18, identical(names(r)[14:18], c("use_commercial", "use_mixed", "use_industrial",
+                                                       "use_institutional", "use_residential")))
+stopifnot(!anyDuplicated(bld$building), all(bld$use %in% use_levels),
+          sum(unlist(use_layers)) == nrow(bld),
+          all(sapply(use_levels, function(u) sum(use_layers[[paste0("use_", u)]]) == sum(bld$use == u))))
+stopifnot(all(bld$first_year >= min(pre_years)), all(bld$last_year <= max(pre_years)))
 writeRaster(r, raster_path, overwrite = TRUE, datatype = "FLT4S", gdal = c("COMPRESS=DEFLATE"))
+old <- rast(bands13_path)
+new <- rast(raster_path)[[1:13]]
+stopifnot(identical(names(old), names(new)), compareGeom(old, new),
+          identical(values(old), values(new)))
 cat("\nBand summaries:\n")
 print(global(r, c("mean", "max"), na.rm = TRUE), digits = 3)
 

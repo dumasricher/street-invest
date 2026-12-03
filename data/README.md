@@ -81,6 +81,7 @@ run `git lfs install` and `git lfs pull` to fetch them.
 | `permit_address_matches.csv` | One row per permit (all years): matched `ID_ADRESSE`, match method, number of candidates, distance from the permit point |
 | `location_raster.tif` | Pre-treatment raster maps of the island at 25 m cells for the location-score CNN (see below) |
 | `segment_midpoints.csv` | One row per segment: midpoint, raster row and column, borough, 1 km grid cell, treatment flags and distances |
+| `building_uses_2000_2003.csv` | One row per building with a use from 2000-2003 permits (the use bands, see below): `building` key, `by_address`, `x`, `y` (EPSG:32188), `use`, `n_permits`, `first_year`, `last_year` |
 
 ## Matching method
 
@@ -247,6 +248,28 @@ margin, with one band per layer:
 | `permits_construction`, `_transformation`, `_demolition`, `_certificate` | Permits issued 2000-2003, by type, at the permit's coordinates (or its matched segment's midpoint when it has none) |
 | `dist_metro` | Distance from the cell centre to the nearest of the 65 island metro stations (m) |
 | `pop_density`, `median_income`, `renter_share`, `carfree_share` | 2006 Census values of the DA covering the cell centre (`NA` outside any DA or where suppressed) |
+| `use_commercial`, `use_mixed`, `use_industrial`, `use_institutional`, `use_residential` | Use bands: buildings in the cell by their use from permits issued 2000-2003 (see below) |
+
+The five use bands count buildings, not permits. A building is the matched
+address of a permit (placed at the address point), or, for a permit without an
+address match, the permit's coordinates (or its matched segment's midpoint).
+Each permit gets a use from its building type and category, case- and
+accent-insensitive: mixed (type contains "mixte" or "commercial - habitation",
+or category "Mixte"), commercial (commercial, commerce, commerce de détail,
+service, or category "Édifice à bureau"), industrial (industriel, industrie),
+institutional (gouvernemental, public, institutionnel, communautaire,
+équipements collectifs, services publics) and residential (résidentiel,
+habitation). Types "Non", "Usage Multiple", blank (and the one "agricole") get
+no use. A building takes the highest use over its 2000-2003 permits in the
+order mixed > commercial > industrial > institutional > residential and adds 1
+to that band only. The window is 2000-2003, not all years before 2004, because
+borough permit records start in different years. The build checks that the
+band totals equal the number of buildings, that no other year contributes and
+that the 13 other bands match the pre-use-band raster
+(`location_raster_bands13.tif`). The buildings are written to
+`building_uses_2000_2003.csv`; the classifier is in `address_helpers.R`. This
+is not the address-level `building_use` above, which has its own labels and
+window.
 
 All bands describe the city before the first treatment cohort (2004), except
 the address snapshot, the current road class (relabelled as above) and the
