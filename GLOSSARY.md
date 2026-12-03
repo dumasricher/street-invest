@@ -60,6 +60,14 @@ _Avoid_: estimation sample, analysis sample (unless the sample is named)
 A street segment's estimated resemblance to a pedestrianized segment, judged only from maps of its surroundings before treatment. Each address carries its segment's score.
 _Avoid_: propensity score (the logit in the headline matching), activation score
 
+**Building use**:
+An address's use, read from the building type on its permits issued before the first cohort: residential, business, mixed, or other. It defines the residential and business subsamples.
+_Avoid_: land use, zoning
+
+**Use band**:
+A map layer counting, in each cell, the buildings of one use (commercial, mixed, industrial, institutional, or residential) as their 2000–2003 permits describe them, mixed taking precedence over commercial, then industrial, institutional, residential. It feeds the location score, never the subsamples.
+_Avoid_: building use (the address-level label), business density
+
 ## Outcomes
 
 **Renovation permit**:
