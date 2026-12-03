@@ -82,6 +82,7 @@ run `git lfs install` and `git lfs pull` to fetch them.
 | `location_raster.tif` | Pre-treatment raster maps of the island at 25 m cells for the location-score CNN (see below) |
 | `segment_midpoints.csv` | One row per segment: midpoint, raster row and column, borough, 1 km grid cell, treatment flags and distances |
 | `building_uses_2000_2003.csv` | One row per building with a use from 2000-2003 permits (the use bands, see below): `building` key, `by_address`, `x`, `y` (EPSG:32188), `use`, `n_permits`, `first_year`, `last_year` |
+| `address_use_counts_50m.csv` | One row per address point: `ID_ADRESSE` and the number of buildings of each use (those of `building_uses_2000_2003.csv`) within 50 m, `use_commercial_50m`, `use_mixed_50m`, `use_industrial_50m`, `use_institutional_50m`, `use_residential_50m`. Balance-only covariates of `analysis/04_matched_es_addresses.R` (cnn mode) |
 
 ## Matching method
 
@@ -235,7 +236,7 @@ civic range covering several buildings or a large institution (one address has
 
 ## Location-score rasters
 
-`build_location_rasters.R` (run after the two cleaners, under a minute)
+`build_location_rasters.R` (run after the two cleaners, about four minutes)
 writes the inputs of the location-score CNN
 (`analysis/06_location_score_cnn.R`). `location_raster.tif` is a float32
 GeoTIFF in EPSG:32188 at 25 m cells, covering the street network plus a 1 km
@@ -253,6 +254,10 @@ margin, with one band per layer:
 The five use bands count buildings, not permits. A building is the matched
 address of a permit (placed at the address point), or, for a permit without an
 address match, the permit's coordinates (or its matched segment's midpoint).
+Permits without an address match at the same point are one building, so
+permits with neither an address match nor coordinates are placed at their
+segment's midpoint and those of one segment collapse to a single building
+there.
 Each permit gets a use from its building type and category, case- and
 accent-insensitive: mixed (type contains "mixte" or "commercial - habitation",
 or category "Mixte"), commercial (commercial, commerce, commerce de détail,
@@ -260,16 +265,26 @@ service, or category "Édifice à bureau"), industrial (industriel, industrie),
 institutional (gouvernemental, public, institutionnel, communautaire,
 équipements collectifs, services publics) and residential (résidentiel,
 habitation). Types "Non", "Usage Multiple", blank (and the one "agricole") get
-no use. A building takes the highest use over its 2000-2003 permits in the
-order mixed > commercial > industrial > institutional > residential and adds 1
+no use. A permit whose type matches several uses takes the first in the
+order mixed > commercial > industrial > institutional > residential, except
+that "Services publics" is institutional, not commercial. A building likewise
+takes the first use, in the same order, over its 2000-2003 permits and adds 1
 to that band only. The window is 2000-2003, not all years before 2004, because
 borough permit records start in different years. The build checks that the
-band totals equal the number of buildings, that no other year contributes and
-that the 13 other bands match the pre-use-band raster
-(`location_raster_bands13.tif`). The buildings are written to
-`building_uses_2000_2003.csv`; the classifier is in `address_helpers.R`. This
-is not the address-level `building_use` above, which has its own labels and
-window.
+band totals equal the number of buildings, that every contributing permit's
+issue date (as read) lies in 2000-2003, and, when a `location_raster.tif`
+from an earlier build exists, that the first 13 bands are identical to its
+(skipped on a fresh checkout). The buildings are written to
+`building_uses_2000_2003.csv`, and the number of them of each use within 50 m
+of every address point to `address_use_counts_50m.csv`; the classifier is in
+`address_helpers.R`. This is not the address-level `building_use` above
+(building use), which has its own labels and window.
+
+The use bands are part of the raster, but the live location score does not
+use them: `analysis/06_location_score_cnn.R` trains on the 13 other bands by
+default, since the score trained on all 18 failed the pre-registered rule
+(`analysis/spec-ledger.md`, 2026-12-03); its `use_bands` argument trains on
+all 18.
 
 All bands describe the city before the first treatment cohort (2004), except
 the address snapshot, the current road class (relabelled as above) and the
