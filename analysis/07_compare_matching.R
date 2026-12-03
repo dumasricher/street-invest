@@ -41,6 +41,7 @@
 suppressPackageStartupMessages({
   library(sf)
   library(data.table)
+  library(MatchIt)
   library(ggplot2)
 })
 source(file.path("figures", "fig_style.R"))
