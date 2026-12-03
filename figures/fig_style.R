@@ -59,6 +59,7 @@ outside_colours <- c("Before 2000" = "#6e6e6a", "Year unknown" = "#a9a9a5")
 treated_colour <- unname(viridisLite::plasma(1, begin = 0.55))
 control_colour <- "#4a4a47"
 accent_light   <- unname(viridisLite::plasma(1, begin = 0.80))
+treated_tint   <- colorRampPalette(c(treated_colour, "white"))(10)[6]  # light bands
 
 # Map context: kept faint so the data carry the figure.
 street_colour  <- "#e6e6e3"
@@ -93,6 +94,43 @@ theme_map <- function(size = base_size) {
       plot.background = element_rect(fill = "white", colour = NA),
       plot.margin = margin(2, 2, 2, 2)
     )
+}
+
+# ---- Event study -------------------------------------------------------------
+
+# Event-time estimates `es` with columns e, att, lo, hi (pointwise 95% CI)
+# and lo_u, hi_u (sup-t uniform 95% band). The base year -1 is drawn hollow.
+# Thick dark bars are pointwise, thin light bars uniform, so the two survive
+# grayscale. Facet the result for several outcomes.
+plot_event_study <- function(es, x_lab, y_lab) {
+  ggplot(es, aes(e, att)) +
+    geom_hline(yintercept = 0, colour = border_colour, linewidth = 0.3) +
+    geom_vline(xintercept = -0.5, colour = border_colour, linewidth = 0.3, linetype = "22") +
+    geom_errorbar(aes(ymin = lo_u, ymax = hi_u), width = 0, colour = treated_tint, linewidth = 0.4) +
+    geom_errorbar(aes(ymin = lo, ymax = hi), width = 0, colour = treated_colour, linewidth = 0.8) +
+    geom_point(aes(shape = e == -1), colour = treated_colour, fill = "white", size = 1.4, stroke = 0.5) +
+    scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 21), guide = "none") +
+    scale_x_continuous(breaks = function(l) seq(2 * ceiling(l[1] / 2), l[2], 2)) +
+    scale_y_continuous(n.breaks = 6) +
+    labs(x = x_lab, y = y_lab) +
+    theme_paper()
+}
+
+# Weighted densities of a matching score, treated against controls, before and
+# after matching. `d` has columns score, weight, group ("treated"/"control")
+# and stage; weights are normalized within stage and group here.
+plot_score_density <- function(d, x_lab) {
+  d <- data.table::as.data.table(d)
+  d[, weight := weight / sum(weight), by = .(stage, group)]
+  d[, group := factor(ifelse(group == "treated", "Treated", "Candidate or matched control"),
+                      c("Candidate or matched control", "Treated"))]
+  ggplot(d, aes(score, weight = weight, colour = group, fill = group)) +
+    geom_density(alpha = 0.25, linewidth = 0.4) +
+    facet_wrap(~stage, scales = "free_y") +
+    scale_colour_manual(values = c(`Candidate or matched control` = control_colour, Treated = treated_colour)) +
+    scale_fill_manual(values = c(`Candidate or matched control` = control_colour, Treated = treated_colour)) +
+    labs(x = x_lab, y = "Density", colour = NULL, fill = NULL) +
+    theme_paper() + theme(legend.position = "top")
 }
 
 # ---- Save --------------------------------------------------------------------

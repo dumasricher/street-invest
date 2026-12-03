@@ -73,6 +73,7 @@ suppressPackageStartupMessages({
   library(fixest)
   library(ggplot2)
 })
+source(file.path("figures", "fig_style.R"))
 
 set.seed(20261126)  # matching ties, sup-t draws and bootstrap weights
 
@@ -325,15 +326,8 @@ score_plot <- rbind(addr[, .(score = get(score_col), weight = 1, group, stage = 
 score_plot[, `:=`(stage = factor(stage, c("Before matching", "After matching")),
                weight = weight / sum(weight)), by = .(stage, group)]
 score_file <- if (matching == "ps") "04_pscore_addresses" else "04_location_score_addresses"
-ggsave(file.path(diag_dir, paste0(score_file, suffix, ".pdf")),
-       ggplot(score_plot, aes(score, weight = weight, colour = group, fill = group)) +
-         geom_density(alpha = 0.25) + facet_wrap(~stage, scales = "free_y") +
-         scale_colour_manual(values = c(treated = "#0d366b", control = "#86b6ef")) +
-         scale_fill_manual(values = c(treated = "#0d366b", control = "#86b6ef")) +
-         labs(x = if (matching == "ps") "Logit propensity score" else "Logit location score",
-              y = "Density", colour = NULL, fill = NULL) +
-         theme_minimal(base_size = 9) + theme(legend.position = "top"),
-       width = 8, height = 4, device = "pdf")
+save_pdf(plot_score_density(score_plot, if (matching == "ps") "Logit propensity score" else "Logit location score"),
+         file.path(diag_dir, paste0(score_file, suffix, ".pdf")), height = 2.8)
 
 # ---- Panel -------------------------------------------------------------------
 
@@ -459,67 +453,19 @@ print(summary_tab, digits = 3)
 
 # ---- Figure ------------------------------------------------------------------
 
-ink <- "#3a3a38"
-plot_es <- sa$es$es
-label <- sprintf("Average ATT, years 0-%d: %.4f (SE %.4f)\nWild bootstrap p: ATT %.3f, pre-trends %.3f\nTreated 2000-2003 mean: %.3f",
-                 max(att_window), sa$es$att_avg, sa$es$att_avg_se, sa$es$boot_p_avg, sa$es$boot_p_pre, base_rate)
-n_treated <- uniqueN(est[treat == 1, ID_ADRESSE])
-n_control <- uniqueN(est[treat == 0, ID_ADRESSE])
-
-fig <- ggplot(plot_es, aes(e, att)) +
-  geom_hline(yintercept = 0, colour = "#9a9a96", linewidth = 0.3) +
-  geom_vline(xintercept = -0.5, colour = "#9a9a96", linewidth = 0.3, linetype = "22") +
-  geom_errorbar(aes(ymin = lo_u, ymax = hi_u), width = 0, colour = "#86b6ef", linewidth = 0.5) +
-  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0, colour = "#0d366b", linewidth = 1) +
-  geom_point(aes(shape = e == -1), colour = "#0d366b", fill = "white", size = 1.6) +
-  annotate("text", x = event_window[1] - 0.3, y = Inf, label = label,
-           hjust = 0, vjust = 1.15, size = 2.4, colour = ink, lineheight = 1.05) +
-  scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 21), guide = "none") +
-  scale_x_continuous(breaks = seq(event_window[1], event_window[2], 2)) +
-  scale_y_continuous(expand = expansion(mult = c(0.05, 0.3))) +
-  labs(
-    title = sprintf("Renovation permits at %saddresses within %g m of %s pedestrianized streets",
-                    if (use_sample == "all") "" else paste(use_sample, ""), treat_radius, treatment),
-    x = sprintf("Years since the first %s pedestrianization within %g m", treatment, treat_radius),
-    y = "ATT on P(renovation permit in the year)",
-    caption = paste0(
-      "Sun-Abraham event study on a ", if (matching == "ps") "propensity-score" else "location-score",
-      " matched sample (never-treated matched controls), address and year ",
-      "fixed effects, matching weights, base year -1 (hollow point).\n",
-      "Treated: ", n_treated, " addresses within ", treat_radius, " m of a ", treatment, " pedestrianized segment",
-      if (treatment == "seasonal") paste0(" (none within ", treat_radius, " m of a permanent one; cohort = first summer closure)") else "",
-      ", cohorts ",
-      min(est$cohort), "-", max(est$cohort[est$cohort != never]), ".\nControls: ", n_control,
-      " addresses with no pedestrianized segment within ", control_clear, " m, matched ", match_ratio,
-      ":1 without replacement, exact on borough, road group (local, collector, artery),\n",
-      "renovation permit in each year 2000-2003 and the number of 2000-2003 years with any permit; ",
-      if (matching == "ps") paste0(
-        "\nthen Mahalanobis distance on the segment's metro distance, intersection density\n",
-        "and 2006 census density, income, renter and car-free commute shares, within ", caliper_sd,
-        " SD of the logit propensity score (all covariates and borough).\n")
-      else paste0(
-        "then nearest neighbour\non the logit location score of the address's segment (out-of-fold CNN on ",
-        "pre-treatment maps), within ", caliper_sd, " SD of it.\n"),
-      "Dark bars: pointwise 95% CI; light bars: sup-t uniform 95% band. SEs clustered by 1 km grid cell (",
-      uniqueN(est$grid), " clusters, ", uniqueN(est[treat == 1, grid]), " with treated addresses); p-values from a wild ",
-      "cluster restricted bootstrap with Webb weights, B = ", n_boot, ".\n",
-      if (use_sample != "all") paste0("Sample: ", use_sample, " addresses, classified from the building type of their permits issued before 2004.\n") else "",
-      "Addresses with permit coverage 2000-2017. Source: Ville de Montréal, adresses ponctuelles, permis de construction, ",
-      "2017 pedestrian-street catalog; Statistics Canada 2006 Census; OpenStreetMap."
-    )
-  ) +
-  theme_minimal(base_size = 10) +
-  theme(
-    plot.background = element_rect(fill = "white", colour = NA),
-    panel.grid.minor = element_blank(),
-    panel.grid.major.x = element_blank(),
-    strip.text = element_text(colour = ink, face = "bold", hjust = 0),
-    axis.text = element_text(colour = ink, size = 8),
-    axis.title = element_text(colour = ink, size = 9),
-    plot.title = element_text(size = 11, face = "bold", colour = "#1f1f1e"),
-    plot.caption = element_text(size = 7, colour = "#6b6b68", hjust = 0)
-  )
-ggsave(fig_path, fig, width = 11, height = 6, device = "pdf")
+# Titles and notes (sample, design, average ATT, bootstrap p-values) go in the
+# LaTeX caption; the summary table above has the numbers.
+# The paper shows the main permanent run at full width and the others half
+# width, so each is drawn at its printed size.
+full_width <- treatment == "permanent" && use_sample == "all"
+fig <- plot_event_study(
+  sa$es$es,
+  x_lab = "Years since pedestrianization",
+  y_lab = "ATT on P(renovation permit)"
+)
+save_pdf(fig, fig_path,
+         width = if (full_width) text_width else 0.49 * text_width,
+         height = if (full_width) 3.2 else 2.4)
 
 saveRDS(list(matchit = m, balance = smd, sa = sa, sa_no_new_build = sa_no_new,
              summary = summary_tab,

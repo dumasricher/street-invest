@@ -23,6 +23,7 @@ suppressPackageStartupMessages({
   library(MatchIt)
   library(ggplot2)
 })
+source(file.path("figures", "fig_style.R"))
 
 set.seed(20261125)  # MatchIt breaks ties in nearest-neighbour matching at random
 
@@ -145,64 +146,18 @@ cat(sprintf("\nMatched: %d treated, %d controls; %d treated dropped by the calip
 
 # ---- Figure: propensity-score densities --------------------------------------
 
-ink <- "#3a3a38"
+# Titles and notes (covariates, matching rule, counts) go in the LaTeX caption.
 ps_breaks <- c(0.0001, 0.001, 0.01, 0.05, 0.2, 0.5, 0.8)
-stages <- c(all = "Before matching", matched = "After matching")
 plot_ps <- rbind(
-  dat[, .(logit_ps, weight = 1, group, stage = stages[["all"]])],
-  matched[, .(logit_ps, weight, group, stage = stages[["matched"]])]
+  dat[, .(score = logit_ps, weight = 1, group, stage = "Before matching")],
+  matched[, .(score = logit_ps, weight, group, stage = "After matching")]
 )
-plot_ps[, `:=`(stage = factor(stage, levels = stages),
-               group = factor(fifelse(group == "treated", "Treated", "Control"),
-                              levels = c("Treated", "Control")))]
-# Weights normalized within stage and group, so each density integrates to 1.
-plot_ps[, weight := weight / sum(weight), by = .(stage, group)]
-counts <- plot_ps[, .N, by = .(stage, group)]
-counts <- dcast(counts, stage ~ group, value.var = "N")
-counts[, text := sprintf("Treated: %s\nControl: %s",
-                         format(Treated, big.mark = ","), format(Control, big.mark = ","))]
-
-fig <- ggplot(plot_ps, aes(logit_ps, weight = weight, colour = group, fill = group)) +
-  geom_density(alpha = 0.25, linewidth = 0.6) +
-  geom_text(data = counts, aes(x = -Inf, y = Inf, label = text), inherit.aes = FALSE,
-            hjust = -0.1, vjust = 1.3, size = 2.8, colour = ink, lineheight = 1.05) +
-  facet_wrap(~stage, ncol = 2, scales = "free_y") +
-  scale_colour_manual(values = c(Treated = "#0d366b", Control = "#86b6ef"), name = NULL) +
-  scale_fill_manual(values = c(Treated = "#0d366b", Control = "#86b6ef"), name = NULL) +
+plot_ps[, stage := factor(stage, c("Before matching", "After matching"))]
+fig <- plot_score_density(plot_ps, "Propensity score (logit scale)") +
   # Logit scale, labelled in probabilities: on the probability scale most controls
   # pile up near 0 and hide the treated distribution.
-  scale_x_continuous(breaks = qlogis(ps_breaks), labels = formatC(ps_breaks, format = "fg")) +
-  labs(
-    title = "Propensity scores of treated and control street segments",
-    x = "Propensity score, logit scale (probability of being within 200 m of a permanent pedestrianization)",
-    y = "Density",
-    caption = paste0(
-      "Logit of treatment on log metro distance, intersection density, log population density, log median ",
-      "household income, renter share and car-free commute share (2006 census, 500 m),\n",
-      "mean log(1 + permits) in 2000-2003, and borough fixed effects (", nlevels(dat$borough),
-      " boroughs with treated segments). Treated: segments within ", inner_radius,
-      " m of a permanent pedestrianized segment, first exposed 2004-2017.\n",
-      "Controls: segments with no pedestrianized segment within ", inner_radius, " m. ",
-      match_ratio, ":1 nearest-neighbour matching without replacement, caliper ", caliper_sd,
-      " SD of the logit score. Segments with permit coverage in every year 2000-2017.\n",
-      "Source: Ville de Montréal (geobase, permis de construction, 2017 pedestrian-street catalog); ",
-      "Statistics Canada 2006 Census via CensusMapper; OpenStreetMap."
-    )
-  ) +
-  theme_minimal(base_size = 10) +
-  theme(
-    plot.background = element_rect(fill = "white", colour = NA),
-    panel.grid.minor = element_blank(),
-    strip.text = element_text(colour = ink, face = "bold", hjust = 0),
-    axis.text = element_text(colour = ink, size = 8),
-    axis.title = element_text(colour = ink, size = 9),
-    legend.position = "top",
-    legend.justification = "left",
-    legend.text = element_text(colour = ink, size = 9),
-    plot.title = element_text(size = 11, face = "bold", colour = "#1f1f1e"),
-    plot.caption = element_text(size = 7, colour = "#6b6b68", hjust = 0)
-  )
-ggsave(fig_path, fig, width = 10, height = 5, device = "pdf")
+  scale_x_continuous(breaks = qlogis(ps_breaks), labels = formatC(ps_breaks, format = "fg"))
+save_pdf(fig, fig_path, height = 2.8)
 
 # ---- Save --------------------------------------------------------------------
 

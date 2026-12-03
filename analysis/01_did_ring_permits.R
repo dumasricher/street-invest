@@ -47,6 +47,7 @@ suppressPackageStartupMessages({
   library(fixest)
   library(ggplot2)
 })
+source(file.path("figures", "fig_style.R"))
 
 set.seed(20261123)  # sup-t critical values are simulated
 `%||%` <- function(x, y) if (is.null(x)) y else x  # base only from R 4.4
@@ -346,65 +347,18 @@ print(summary_tab, digits = 3)
 
 # ---- Figure ------------------------------------------------------------------
 
-ink <- "#3a3a38"
-n_treated <- uniqueN(est[group == "treated", ID_TRC])
-n_control <- uniqueN(est[group == "control", ID_TRC])
-panel_levels <- unname(outcomes)
-
+# Titles and notes (sample, design, average ATT, bootstrap p-values) go in the
+# LaTeX caption; the summary table above has the numbers.
 plot_es <- rbindlist(lapply(names(outcomes), function(y) {
   fits[[y]]$es$es[, .(e, att, lo, hi, lo_u, hi_u, outcome = outcomes[[y]])]
 }))
-plot_es[, outcome := factor(outcome, levels = panel_levels)]
-labels <- summary_tab[, .(
-  outcome = factor(outcomes[outcome], levels = panel_levels),
-  text = sprintf("Average ATT, years 0-%d: %.3f (SE %.3f)\nWild bootstrap p: ATT %.3f, pre-trends %.3f\nZero in %.0f%% of segment-years",
-                 max(att_window), att_log1p, se_log1p, p_avg_boot, pretrend_p_boot,
-                 100 * balance$share_zero[match(outcome, balance$outcome)])
-)]
-
-fig <- ggplot(plot_es, aes(e, att)) +
-  geom_hline(yintercept = 0, colour = "#9a9a96", linewidth = 0.3) +
-  geom_vline(xintercept = -0.5, colour = "#9a9a96", linewidth = 0.3, linetype = "22") +
-  geom_errorbar(aes(ymin = lo_u, ymax = hi_u), width = 0, colour = "#86b6ef", linewidth = 0.5) +
-  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0, colour = "#0d366b", linewidth = 1) +
-  geom_point(aes(shape = e == -1), colour = "#0d366b", fill = "white", size = 1.6) +
-  geom_text(data = labels, aes(x = event_window[1] - 0.3, y = Inf, label = text),
-            hjust = 0, vjust = 1.15, size = 2.4, colour = ink, lineheight = 1.05) +
-  facet_wrap(~outcome, ncol = 3, scales = "free_y") +
-  scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 21), guide = "none") +
-  scale_x_continuous(breaks = seq(event_window[1], event_window[2], 2)) +
-  scale_y_continuous(expand = expansion(mult = c(0.05, 0.45))) +
-  labs(
-    title = sprintf("Effect of a nearby %s pedestrianization on building permits, by permit type", treatment),
-    x = sprintf("Years since the first %s pedestrianization within %g m", treatment, inner_radius),
-    y = "ATT on log(1 + permits per segment-year)",
-    caption = paste0(
-      "Sun-Abraham event studies (Callaway-Sant'Anna equivalent with a never-treated comparison group), ",
-      "segment and year fixed effects, base year -1 (hollow point).\n",
-      "Treated: ", n_treated, " segments within ", format(inner_radius), " m of a ", treatment, " pedestrianized segment, ",
-      "first exposed ", min(est$cohort), "-", max(est$cohort[est$cohort != never]),
-      if (treatment == "seasonal") sprintf(" (not within %g m of a permanent one)", inner_radius) else "",
-      ". Comparison: ", n_control, " segments ", ring_label,
-      " from every ", treatment, " pedestrianized segment.\n",
-      "Dark bars: pointwise 95% CI; light bars: sup-t uniform 95% band. SEs clustered by 1 km grid cell (",
-      uniqueN(est$grid), " clusters, ", uniqueN(est[group == "treated", grid]),
-      " with treated segments; p-values from a wild cluster restricted bootstrap with Webb weights, B = ", n_boot, ").\n",
-      "Segments with permit coverage in every year 2000-2017. ",
-      "Source: Ville de Montréal, permis de construction; 2017 pedestrian-street catalog."
-    )
-  ) +
-  theme_minimal(base_size = 10) +
-  theme(
-    plot.background = element_rect(fill = "white", colour = NA),
-    panel.grid.minor = element_blank(),
-    panel.grid.major.x = element_blank(),
-    strip.text = element_text(colour = ink, face = "bold", hjust = 0),
-    axis.text = element_text(colour = ink, size = 8),
-    axis.title = element_text(colour = ink, size = 9),
-    plot.title = element_text(size = 11, face = "bold", colour = "#1f1f1e"),
-    plot.caption = element_text(size = 7, colour = "#6b6b68", hjust = 0)
-  )
-ggsave(fig_path, fig, width = 11, height = 7, device = "pdf")
+plot_es[, outcome := factor(outcome, levels = unname(outcomes))]
+fig <- plot_event_study(
+  plot_es,
+  x_lab = sprintf("Years since the first %s pedestrianization within %g m", treatment, inner_radius),
+  y_lab = "ATT on log(1 + permits per segment-year)"
+) + facet_wrap(~outcome, ncol = 3, scales = "free_y")
+save_pdf(fig, fig_path, height = 4)
 
 # ---- Save --------------------------------------------------------------------
 
