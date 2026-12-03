@@ -56,6 +56,10 @@ An address with no pedestrianization project of either type within 200 m, in a b
 The treated addresses and the candidate controls matched to them (3 to 1) that the headline event study uses. It is the reference sample for descriptive statistics.
 _Avoid_: estimation sample, analysis sample (unless the sample is named)
 
+**Location score**:
+A street segment's estimated resemblance to a pedestrianized segment, judged only from maps of its surroundings before treatment. Each address carries its segment's score.
+_Avoid_: propensity score (the logit in the headline matching), activation score
+
 ## Outcomes
 
 **Renovation permit**:
