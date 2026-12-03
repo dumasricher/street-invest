@@ -17,23 +17,28 @@
 # together: (1) higher held-out AUC for the location score, (2) balance at
 # least as good (max |SMD| after matching, covariates only), (3) flatter
 # pre-trends (higher pre-trend bootstrap p).
-# Use bands (issue #7): the old (13-band raster) and new (18-band, with use
-# bands) location scores are also compared on held-out AUC, max |SMD| after
-# matching over the enlarged balance set (covariates + buildings of each use
-# within 50 m of the address, as in script 04's cnn balance table, for ps as
-# well) and pre-trend bootstrap p (reported only). The rds holds this as
-# `score_comparison` (metric x ps/old/new), `max_smd_driver` and the new
-# score's 06 stability statistics `cnn_stats`, read by
+# The ps balance is also reported over the enlarged balance set of script
+# 04's cnn run (covariates + buildings of each use within 50 m of the
+# address).
+# Use bands (issue #7), when the bands18 run of script 04 exists: the live
+# location score (`old`: 13 bands, no use bands) and the dropped use-band
+# score (`new`: 18 bands) are compared on held-out AUC, max |SMD| after
+# matching over the enlarged balance set and pre-trend bootstrap p (reported
+# only). Each run's band count is checked from its 04 rds, so the comparison
+# cannot silently be 13 vs 13. The rds holds this as `score_comparison`
+# (metric x ps/old/new), `max_smd_driver` and the 18-band score's 06
+# stability statistics `cnn_stats`, read by
 # analysis/checks/check_use_bands_decision.R.
 #
-# Run from the repository root, after script 06 and the runs of script 04:
+# Run from the repository root, after script 06 (both band sets) and the runs
+# of script 04:
 #   Rscript analysis/04_matched_es_addresses.R permanent all ps
 #   Rscript analysis/04_matched_es_addresses.R permanent all cnn
-#   Rscript analysis/04_matched_es_addresses.R permanent all cnn bands13
+#   Rscript analysis/04_matched_es_addresses.R permanent all cnn bands18  # optional
 #   Rscript analysis/07_compare_matching.R permanent
 #
-# Inputs:  analysis/output/04_matched_es_addresses[_cnn][_bands13].rds,
-#          analysis/output/06_location_score_cnn.rds,
+# Inputs:  analysis/output/04_matched_es_addresses[_cnn][_bands18].rds,
+#          analysis/output/06_location_score_cnn_bands18.rds (with bands18),
 #          data/processed/address_points.gpkg,
 #          data/processed/montreal_street_segments.gpkg
 # Outputs: the four figures above, analysis/output/07_compare_matching.rds
@@ -65,15 +70,26 @@ read_run <- function(s) {
   readRDS(path)
 }
 runs <- lapply(c(ps = "", cnn = "_cnn"), read_run)
-old <- read_run("_cnn_bands13")  # 13-band location score
-cnn_stats <- readRDS(file.path(out_dir, "06_location_score_cnn.rds"))[[treatment]]$stats
 use_vars <- grep("^use_.*_50m$", runs$cnn$balance$variable, value = TRUE)
 stopifnot(identical(runs$ps$matching, "ps"), identical(runs$cnn$matching, "cnn"),
-          identical(old$matching, "cnn"), identical(old$score_tag, "bands13"),
+          identical(runs$cnn$score_tag, ""), identical(runs$cnn$score_bands, 13L),
           setequal(runs$ps$sample$ID_ADRESSE, runs$cnn$sample$ID_ADRESSE),
-          setequal(old$sample$ID_ADRESSE, runs$cnn$sample$ID_ADRESSE),
-          length(use_vars) == 5, identical(old$balance$variable, runs$cnn$balance$variable),
-          !is.null(cnn_stats), cnn_stats$n_bands == 18)
+          length(use_vars) == 5)
+# The dropped 18-band (use-band) score, if its run of script 04 exists.
+bands18_path <- file.path(out_dir, paste0("04_matched_es_addresses", suffix, "_cnn_bands18.rds"))
+compare_bands <- file.exists(bands18_path)
+cnn_stats <- NULL
+if (compare_bands) {
+  bands18 <- readRDS(bands18_path)
+  cnn_stats <- readRDS(file.path(out_dir, "06_location_score_cnn_bands18.rds"))[[treatment]]$stats
+  stopifnot(identical(bands18$matching, "cnn"), identical(bands18$score_tag, "bands18"),
+            identical(bands18$score_bands, 18L),
+            setequal(bands18$sample$ID_ADRESSE, runs$cnn$sample$ID_ADRESSE),
+            identical(bands18$balance$variable, runs$cnn$balance$variable),
+            !is.null(cnn_stats), cnn_stats$n_bands == 18)
+} else {
+  cat("No", basename(bands18_path), "run: skipping the 13-band vs 18-band score comparison\n")
+}
 
 # Enlarged balance for the ps matching: the same MatchIt summary as script
 # 04's cnn mode, with the 50 m use counts as additional variables.
@@ -120,31 +136,36 @@ if (!is.null(runs$cnn$seed2)) {
   print(runs$cnn$seed2, digits = 3)
 }
 
-# Old (13-band) vs new (use-band) location score, issue #7.
-all_runs <- list(ps = runs$ps, old = old, new = runs$cnn)
-score_comparison <- data.table(
-  metric = c("auc_heldout", "max_abs_smd_enlarged", "max_abs_smd_covariates", "pretrend_boot_p"),
-  ps = c(auc[score == "Propensity score (logit)", auc_heldout], max_smd_enlarged(runs$ps),
-         max_smd(runs$ps), main_row(runs$ps)$pretrend_p_boot),
-  old = c(old$auc[score == "Location score", auc_heldout], max_smd_enlarged(old), max_smd(old),
-          main_row(old)$pretrend_p_boot),
-  new = c(auc[score == "Location score", auc_heldout], max_smd_enlarged(runs$cnn), max_smd(runs$cnn),
-          main_row(runs$cnn)$pretrend_p_boot))
-max_smd_driver <- rbindlist(lapply(all_runs, function(r)
-  r$balance[-1][which.max(abs(smd_after)), .(variable, label, smd_after)]), idcol = "matching")
-counts_all <- rbindlist(lapply(all_runs, function(r) r$sample[, .(
-  treated_matched = sum(treat == 1 & weight > 0), treated_unmatched = sum(treat == 1 & weight == 0),
-  controls_matched = sum(treat == 0 & weight > 0))]), idcol = "matching")
-estimates_all <- rbindlist(lapply(all_runs, function(r) r$summary), idcol = "matching")
-cat("\nOld (13-band) vs new (use-band) location score, enlarged balance set:\n")
-print(score_comparison, digits = 3)
-cat("\nCovariate with the max |SMD| after matching:\n")
-print(max_smd_driver, digits = 3)
-cat("\nMatched samples and estimates (main and no-new-construction samples):\n")
-print(counts_all)
-print(estimates_all, digits = 3)
-cat("\nNew score, script 06 (segments): same-seed fold-1 max abs diff, AUC by seed, seed correlation\n")
-print(cnn_stats, digits = 3)
+# Live 13-band score (old) vs dropped 18-band use-band score (new), issue #7.
+score_comparison <- max_smd_driver <- counts_all <- estimates_all <- NULL
+if (compare_bands) {
+  all_runs <- list(ps = runs$ps, old = runs$cnn, new = bands18)
+  score_auc <- function(r) r$auc[score == "Location score", auc_heldout]
+  score_comparison <- data.table(
+    metric = c("auc_heldout", "max_abs_smd_enlarged", "max_abs_smd_covariates", "pretrend_boot_p"),
+    ps = c(auc[score == "Propensity score (logit)", auc_heldout], max_smd_enlarged(runs$ps),
+           max_smd(runs$ps), main_row(runs$ps)$pretrend_p_boot),
+    old = c(score_auc(runs$cnn), max_smd_enlarged(runs$cnn), max_smd(runs$cnn),
+            main_row(runs$cnn)$pretrend_p_boot),
+    new = c(score_auc(bands18), max_smd_enlarged(bands18), max_smd(bands18),
+            main_row(bands18)$pretrend_p_boot))
+  max_smd_driver <- rbindlist(lapply(all_runs, function(r)
+    r$balance[-1][which.max(abs(smd_after)), .(variable, label, smd_after)]), idcol = "matching")
+  counts_all <- rbindlist(lapply(all_runs, function(r) r$sample[, .(
+    treated_matched = sum(treat == 1 & weight > 0), treated_unmatched = sum(treat == 1 & weight == 0),
+    controls_matched = sum(treat == 0 & weight > 0))]), idcol = "matching")
+  estimates_all <- rbindlist(lapply(all_runs, function(r) r$summary), idcol = "matching")
+  cat("\nOld (live, 13 bands) vs new (use bands, 18 bands, dropped) location score, enlarged balance set:\n")
+  print(score_comparison, digits = 3)
+  cat("\nCovariate with the max |SMD| after matching:\n")
+  print(max_smd_driver, digits = 3)
+  cat("\nMatched samples and estimates (main and no-new-construction samples):\n")
+  print(counts_all)
+  print(estimates_all, digits = 3)
+  cat("\nNew (18-band) score, script 06 (segments): same-seed fold-1 max abs diff, AUC by seed,",
+      "seed correlation\n")
+  print(cnn_stats, digits = 3)
+}
 
 # ---- Balance -----------------------------------------------------------------
 
@@ -233,5 +254,5 @@ saveRDS(list(checks = checks, counts = counts, estimates = estimates, pre_flat =
              auc = auc, seed2 = runs$cnn$seed2, balance = bal, es = es,
              score_comparison = score_comparison, max_smd_driver = max_smd_driver,
              counts_all = counts_all, estimates_all = estimates_all, cnn_stats = cnn_stats,
-             auc_old = old$auc, seed2_old = old$seed2),
+             auc_new = if (compare_bands) bands18$auc, seed2_new = if (compare_bands) bands18$seed2),
         file.path(out_dir, paste0("07_compare_matching", suffix, ".rds")))

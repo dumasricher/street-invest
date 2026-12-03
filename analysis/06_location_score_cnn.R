@@ -7,8 +7,14 @@
 # - Input: the 1 km x 1 km window (40 x 40 cells of 25 m) of
 #   data/processed/location_raster.tif centred on the segment's midpoint:
 #   road length by road group (pedestrian ways relabelled local), address
-#   points, 2000-2003 permits by type, 2000-2003 buildings by use (the five
-#   use bands, issue #7), metro distance and 2006 census values.
+#   points, 2000-2003 permits by type, metro distance and 2006 census values:
+#   the 13 bands that are not use bands. The raster's five use bands
+#   (2000-2003 buildings by use, issue #7) are left out by default: the score
+#   trained with them failed the pre-registered rule (seed stability;
+#   analysis/spec-ledger.md, 2026-12-03) and was dropped.
+#   With the argument `use_bands`, the network trains on all 18 bands instead
+#   and every output takes the suffix _bands18 (the dropped score, kept for
+#   analysis/07_compare_matching.R and the decision check).
 #   Windows are not rotated to the street; training uses random 90-degree
 #   turns and mirror flips instead.
 # - Permanent treatment only. Positives: every permanent pedestrianized
@@ -37,17 +43,19 @@
 #
 # Run from the repository root, after data/build_location_rasters.R:
 #   Rscript analysis/06_location_score_cnn.R > analysis/output/06_location_score_cnn.log 2>&1
+#   Rscript analysis/06_location_score_cnn.R use_bands > analysis/output/06_location_score_cnn_bands18.log 2>&1
 #
 # Inputs:  data/processed/location_raster.tif,
 #          data/processed/segment_midpoints.csv,
 #          data/processed/address_points.gpkg
-# Outputs: analysis/output/location_scores.csv (the data contract with script
+# Outputs (suffix _bands18 with `use_bands`):
+#          analysis/output/location_scores.csv (the data contract with script
 #            04: ID_TRC, treatment_type, location_score, fold, role, seed),
 #          analysis/output/location_scores_seed2.csv (second-seed rerun),
 #          analysis/output/06_location_score_cnn.rds (training histories, and
 #            per treatment `stats`: number of bands, same-seed reproduction
 #            difference, held-out segment AUC by seed, seed 1 vs seed 2
-#            correlations)
+#            correlations; and `bands`, the band names trained on)
 
 suppressPackageStartupMessages({
   library(sf)
@@ -60,12 +68,18 @@ suppressPackageStartupMessages({
 
 treatment_types <- "permanent"
 
+args <- commandArgs(TRUE)
+band_set <- if (length(args) >= 1) args[1] else "default"
+stopifnot(band_set %in% c("default", "use_bands"))
+out_tag <- if (band_set == "use_bands") "_bands18" else ""
+
 raster_path   <- file.path("data", "processed", "location_raster.tif")
 midpoint_path <- file.path("data", "processed", "segment_midpoints.csv")
 points_path   <- file.path("data", "processed", "address_points.gpkg")
 out_dir       <- file.path("analysis", "output")
-score_path    <- file.path(out_dir, "location_scores.csv")
-score2_path   <- file.path(out_dir, "location_scores_seed2.csv")
+score_path    <- file.path(out_dir, paste0("location_scores", out_tag, ".csv"))
+score2_path   <- file.path(out_dir, paste0("location_scores_seed2", out_tag, ".csv"))
+rds_path      <- file.path(out_dir, paste0("06_location_score_cnn", out_tag, ".rds"))
 treat_radius  <- 50      # boroughs with addresses this close to a positive, metres
 control_clear <- 200     # negatives: no pedestrianized segment within this, metres
 half          <- 20      # window = 2 * half cells = 1 km
@@ -89,13 +103,16 @@ log_line <- function(...) { cat(sprintf(...), "\n", sep = ""); flush(stdout()) }
 # ---- Raster ------------------------------------------------------------------
 
 r <- rast(raster_path)
-v <- values(r)
-use_bands <- paste0("use_", c("commercial", "mixed", "industrial", "institutional", "residential"))
-stopifnot(nlyr(r) == 18, use_bands %in% colnames(v))
+# Bands by name: the use bands are use_*; the default leaves them out.
+use_band_names <- grep("^use_", names(r), value = TRUE)
+keep <- if (band_set == "use_bands") names(r) else setdiff(names(r), use_band_names)
+stopifnot(nlyr(r) == 18, length(use_band_names) == 5,
+          length(keep) == if (band_set == "use_bands") 18 else 13)
+v <- values(r)[, keep]
 # Scale each band: lengths per cell to a share of the cell side, counts to
-# log1p (address points, permits and the use bands' building counts), metro distance and census values to logs where skewed; then
-# standardize over the grid. Missing census values (water, suppressed DAs)
-# become the mean (0).
+# log1p (address points, permits and the use bands' building counts), metro
+# distance and census values to logs where skewed; then standardize over the
+# grid. Missing census values (water, suppressed DAs) become the mean (0).
 v[, grep("^road_", colnames(v))] <- v[, grep("^road_", colnames(v))] / res(r)[1]
 counts <- c("addresses", grep("^(permits|use)_", colnames(v), value = TRUE))
 v[, counts] <- log1p(v[, counts])
@@ -341,6 +358,6 @@ write_scores(score_path, "main")
 write_scores(score2_path, "second")
 saveRDS(lapply(results, function(x) list(sample = x$sample, history_main = x$main$history,
                                          history_second = x$second$history, rep_diff = x$rep_diff,
-                                         stats = x$stats)),
-        file.path(out_dir, "06_location_score_cnn.rds"))
+                                         stats = x$stats, bands = bands)),
+        rds_path)
 message("Saved ", score_path, " and ", score2_path)
