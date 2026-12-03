@@ -17,13 +17,23 @@
 # together: (1) higher held-out AUC for the location score, (2) balance at
 # least as good (max |SMD| after matching, covariates only), (3) flatter
 # pre-trends (higher pre-trend bootstrap p).
+# Use bands (issue #7): the old (13-band raster) and new (18-band, with use
+# bands) location scores are also compared on held-out AUC, max |SMD| after
+# matching over the enlarged balance set (covariates + buildings of each use
+# within 50 m of the address, as in script 04's cnn balance table, for ps as
+# well) and pre-trend bootstrap p (reported only). The rds holds this as
+# `score_comparison` (metric x ps/old/new), `max_smd_driver` and the new
+# score's 06 stability statistics `cnn_stats`, read by
+# analysis/checks/check_use_bands_decision.R.
 #
-# Run from the repository root, after both runs of script 04:
+# Run from the repository root, after script 06 and the runs of script 04:
 #   Rscript analysis/04_matched_es_addresses.R permanent all ps
 #   Rscript analysis/04_matched_es_addresses.R permanent all cnn
-#   Rscript analysis/07_compare_matching.R
+#   Rscript analysis/04_matched_es_addresses.R permanent all cnn bands13
+#   Rscript analysis/07_compare_matching.R permanent
 #
-# Inputs:  analysis/output/04_matched_es_addresses[_cnn].rds,
+# Inputs:  analysis/output/04_matched_es_addresses[_cnn][_bands13].rds,
+#          analysis/output/06_location_score_cnn.rds,
 #          data/processed/address_points.gpkg,
 #          data/processed/montreal_street_segments.gpkg
 # Outputs: the four figures above, analysis/output/07_compare_matching.rds
@@ -37,7 +47,9 @@ source(file.path("figures", "fig_style.R"))
 
 # ---- Settings ----------------------------------------------------------------
 
-treatment <- "permanent"
+args <- commandArgs(TRUE)
+treatment <- if (length(args) >= 1) args[1] else "permanent"
+if (treatment != "permanent") stop("permanent treatment only (the seasonal CNN was dropped)")
 suffix <- ""
 out_dir <- file.path("analysis", "output")
 fig_dir <- "figures"
@@ -46,17 +58,40 @@ segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
 map_margin <- 500  # metres around the matched addresses
 matching_labels <- c(ps = "Propensity-score matching", cnn = "Location-score matching")
 
-runs <- lapply(c(ps = "", cnn = "_cnn"), function(s) {
+read_run <- function(s) {
   path <- file.path(out_dir, paste0("04_matched_es_addresses", suffix, s, ".rds"))
   if (!file.exists(path)) stop("Missing ", path, "; run analysis/04_matched_es_addresses.R first")
   readRDS(path)
-})
+}
+runs <- lapply(c(ps = "", cnn = "_cnn"), read_run)
+old <- read_run("_cnn_bands13")  # 13-band location score
+cnn_stats <- readRDS(file.path(out_dir, "06_location_score_cnn.rds"))[[treatment]]$stats
+use_vars <- grep("^use_.*_50m$", runs$cnn$balance$variable, value = TRUE)
 stopifnot(identical(runs$ps$matching, "ps"), identical(runs$cnn$matching, "cnn"),
-          setequal(runs$ps$sample$ID_ADRESSE, runs$cnn$sample$ID_ADRESSE))
+          identical(old$matching, "cnn"), identical(old$score_tag, "bands13"),
+          setequal(runs$ps$sample$ID_ADRESSE, runs$cnn$sample$ID_ADRESSE),
+          setequal(old$sample$ID_ADRESSE, runs$cnn$sample$ID_ADRESSE),
+          length(use_vars) == 5, identical(old$balance$variable, runs$cnn$balance$variable),
+          !is.null(cnn_stats), cnn_stats$n_bands == 18)
+
+# Enlarged balance for the ps matching: the same MatchIt summary as script
+# 04's cnn mode, with the 50 m use counts as additional variables.
+uses <- runs$cnn$sample[match(runs$ps$sample$ID_ADRESSE, ID_ADRESSE), use_vars, with = FALSE]
+bal_ps <- summary(runs$ps$matchit, un = TRUE, standardize = TRUE, addlvariables = as.data.frame(uses))
+ps_use_rows <- data.table(
+  variable = use_vars, label = runs$cnn$balance[match(use_vars, variable), label],
+  smd_before = bal_ps$sum.all[use_vars, "Std. Mean Diff."],
+  smd_after = bal_ps$sum.matched[use_vars, "Std. Mean Diff."],
+  var_ratio_after = bal_ps$sum.matched[use_vars, "Var. Ratio"])
+stopifnot(isTRUE(all.equal(bal_ps$sum.matched[runs$ps$balance$variable[-1], "Std. Mean Diff."],
+                           runs$ps$balance$smd_after[-1], check.attributes = FALSE)))
+runs$ps$balance <- rbind(runs$ps$balance, ps_use_rows)
 
 # ---- Checks ------------------------------------------------------------------
 
-max_smd <- function(r) max(abs(r$balance$smd_after[-1]))
+covariate_rows <- function(r) r$balance[-1][!variable %in% use_vars]
+max_smd <- function(r) max(abs(covariate_rows(r)$smd_after))  # covariates only, as in issue #5
+max_smd_enlarged <- function(r) max(abs(r$balance$smd_after[-1]))
 main_row <- function(r) r$summary[sample == "main"]
 auc <- runs$cnn$auc
 checks <- data.table(
@@ -84,13 +119,39 @@ if (!is.null(runs$cnn$seed2)) {
   print(runs$cnn$seed2, digits = 3)
 }
 
+# Old (13-band) vs new (use-band) location score, issue #7.
+all_runs <- list(ps = runs$ps, old = old, new = runs$cnn)
+score_comparison <- data.table(
+  metric = c("auc_heldout", "max_abs_smd_enlarged", "max_abs_smd_covariates", "pretrend_boot_p"),
+  ps = c(auc[score == "Propensity score (logit)", auc_heldout], max_smd_enlarged(runs$ps),
+         max_smd(runs$ps), main_row(runs$ps)$pretrend_p_boot),
+  old = c(old$auc[score == "Location score", auc_heldout], max_smd_enlarged(old), max_smd(old),
+          main_row(old)$pretrend_p_boot),
+  new = c(auc[score == "Location score", auc_heldout], max_smd_enlarged(runs$cnn), max_smd(runs$cnn),
+          main_row(runs$cnn)$pretrend_p_boot))
+max_smd_driver <- rbindlist(lapply(all_runs, function(r)
+  r$balance[-1][which.max(abs(smd_after)), .(variable, label, smd_after)]), idcol = "matching")
+counts_all <- rbindlist(lapply(all_runs, function(r) r$sample[, .(
+  treated_matched = sum(treat == 1 & weight > 0), treated_unmatched = sum(treat == 1 & weight == 0),
+  controls_matched = sum(treat == 0 & weight > 0))]), idcol = "matching")
+estimates_all <- rbindlist(lapply(all_runs, function(r) r$summary), idcol = "matching")
+cat("\nOld (13-band) vs new (use-band) location score, enlarged balance set:\n")
+print(score_comparison, digits = 3)
+cat("\nCovariate with the max |SMD| after matching:\n")
+print(max_smd_driver, digits = 3)
+cat("\nMatched samples and estimates (main and no-new-construction samples):\n")
+print(counts_all)
+print(estimates_all, digits = 3)
+cat("\nNew score, script 06 (segments): same-seed fold-1 max abs diff, AUC by seed, seed correlation\n")
+print(cnn_stats, digits = 3)
+
 # ---- Balance -----------------------------------------------------------------
 
 bal <- rbindlist(lapply(runs, function(r) r$balance[-1]), idcol = "matching")
-bal <- rbind(bal[matching == "ps", .(label, matching = "Before matching", smd = abs(smd_before))],
+bal <- rbind(bal[matching == "cnn", .(label, matching = "Before matching", smd = abs(smd_before))],
              bal[, .(label, matching = matching_labels[matching], smd = abs(smd_after))])
 bal[, `:=`(matching = factor(matching, c("Before matching", matching_labels)),
-           label = factor(label, rev(unique(runs$ps$balance$label[-1]))))]
+           label = factor(label, rev(unique(runs$cnn$balance$label[-1]))))]
 fig_bal <- ggplot(bal, aes(smd, label, colour = matching, shape = matching)) +
   geom_vline(xintercept = 0.1, colour = border_colour, linewidth = 0.3, linetype = "22") +
   geom_point(size = 1.8) +
@@ -168,5 +229,8 @@ fig_dens <- ggplot(dens, aes(score, weight = w, colour = group, fill = group)) +
 save_pdf(fig_dens, file.path(fig_dir, paste0("cmp_location_score", suffix, ".pdf")), height = 2.8)
 
 saveRDS(list(checks = checks, counts = counts, estimates = estimates, pre_flat = pre_flat,
-             auc = auc, seed2 = runs$cnn$seed2, balance = bal, es = es),
+             auc = auc, seed2 = runs$cnn$seed2, balance = bal, es = es,
+             score_comparison = score_comparison, max_smd_driver = max_smd_driver,
+             counts_all = counts_all, estimates_all = estimates_all, cnn_stats = cnn_stats,
+             auc_old = old$auc, seed2_old = old$seed2),
         file.path(out_dir, paste0("07_compare_matching", suffix, ".rds")))

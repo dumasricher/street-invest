@@ -7,7 +7,8 @@
 # - Input: the 1 km x 1 km window (40 x 40 cells of 25 m) of
 #   data/processed/location_raster.tif centred on the segment's midpoint:
 #   road length by road group (pedestrian ways relabelled local), address
-#   points, 2000-2003 permits by type, metro distance and 2006 census values.
+#   points, 2000-2003 permits by type, 2000-2003 buildings by use (the five
+#   use bands, issue #7), metro distance and 2006 census values.
 #   Windows are not rotated to the street; training uses random 90-degree
 #   turns and mirror flips instead.
 # - Permanent treatment only. Positives: every permanent pedestrianized
@@ -43,7 +44,10 @@
 # Outputs: analysis/output/location_scores.csv (the data contract with script
 #            04: ID_TRC, treatment_type, location_score, fold, role, seed),
 #          analysis/output/location_scores_seed2.csv (second-seed rerun),
-#          analysis/output/06_location_score_cnn.rds (training histories)
+#          analysis/output/06_location_score_cnn.rds (training histories, and
+#            per treatment `stats`: number of bands, same-seed reproduction
+#            difference, held-out segment AUC by seed, seed 1 vs seed 2
+#            correlations)
 
 suppressPackageStartupMessages({
   library(sf)
@@ -86,12 +90,14 @@ log_line <- function(...) { cat(sprintf(...), "\n", sep = ""); flush(stdout()) }
 
 r <- rast(raster_path)
 v <- values(r)
+use_bands <- paste0("use_", c("commercial", "mixed", "industrial", "institutional", "residential"))
+stopifnot(nlyr(r) == 18, use_bands %in% colnames(v))
 # Scale each band: lengths per cell to a share of the cell side, counts to
-# log1p, metro distance and census values to logs where skewed; then
+# log1p (address points, permits and the use bands' building counts), metro distance and census values to logs where skewed; then
 # standardize over the grid. Missing census values (water, suppressed DAs)
 # become the mean (0).
 v[, grep("^road_", colnames(v))] <- v[, grep("^road_", colnames(v))] / res(r)[1]
-counts <- c("addresses", grep("^permits_", colnames(v), value = TRUE))
+counts <- c("addresses", grep("^(permits|use)_", colnames(v), value = TRUE))
 v[, counts] <- log1p(v[, counts])
 v[, "dist_metro"] <- log(v[, "dist_metro"] + 100)
 v[, "pop_density"] <- log1p(v[, "pop_density"])
@@ -308,14 +314,20 @@ for (treatment in treatment_types) {
   both <- merge(sc[, .(ID_TRC, role, s1 = qlogis(location_score))],
                 second$scores[, .(ID_TRC, s2 = qlogis(location_score))], by = "ID_TRC")
   y <- both[role != "ring", as.integer(role == "positive")]
+  # Recorded in the rds for analysis/checks/check_use_bands_decision.R.
+  stats <- data.table(
+    n_bands = length(bands), rep_diff = rep_diff,
+    auc_seed1 = auc(both[role != "ring", s1], y), auc_seed2 = auc(both[role != "ring", s2], y),
+    cor_pearson = cor(both$s1, both$s2), cor_spearman = cor(both$s1, both$s2, method = "spearman"),
+    median_abs_diff = median(abs(both$s1 - both$s2)))
   log_line("Held-out segment AUC (positives vs negatives): seed 1 %.3f, seed 2 %.3f",
-           auc(both[role != "ring", s1], y), auc(both[role != "ring", s2], y))
+           stats$auc_seed1, stats$auc_seed2)
   log_line("Seed 1 vs seed 2, logit location score: Pearson %.3f, Spearman %.3f, median abs difference %.3f",
-           cor(both$s1, both$s2), cor(both$s1, both$s2, method = "spearman"),
-           median(abs(both$s1 - both$s2)))
+           stats$cor_pearson, stats$cor_spearman, stats$median_abs_diff)
   print(sc[, .(n = .N, mean_score = mean(location_score), median_score = median(location_score),
                q90 = quantile(location_score, 0.9)), by = role], digits = 3)
-  results[[treatment]] <- list(sample = s, main = main, second = second, rep_diff = rep_diff)
+  results[[treatment]] <- list(sample = s, main = main, second = second, rep_diff = rep_diff,
+                               stats = stats)
 }
 
 # ---- Write -------------------------------------------------------------------
@@ -328,6 +340,7 @@ write_scores <- function(path, which) {
 write_scores(score_path, "main")
 write_scores(score2_path, "second")
 saveRDS(lapply(results, function(x) list(sample = x$sample, history_main = x$main$history,
-                                         history_second = x$second$history, rep_diff = x$rep_diff)),
+                                         history_second = x$second$history, rep_diff = x$rep_diff,
+                                         stats = x$stats)),
         file.path(out_dir, "06_location_score_cnn.rds"))
 message("Saved ", score_path, " and ", score2_path)

@@ -50,17 +50,27 @@
 #   the CNN's grid-cluster folds) for treated vs candidate-control addresses,
 #   and how much the matched sample changes with the second-seed scores.
 #   analysis/07_compare_matching.R then compares the two matchings.
+#   The cnn balance table and max |SMD| also cover five balance-only
+#   covariates, never matched on: the number of 2000-2003 buildings of each
+#   use (commercial, mixed, industrial, institutional, residential; from
+#   data/processed/building_uses_2000_2003.csv) within 50 m of the address.
+# - Optional fourth argument `bands13` (cnn mode only): use the archived
+#   scores of the 13-band raster (location_scores[_seed2]_bands13.csv), so
+#   07 can compare them with the use-band scores on the same balance set.
+#   Writes the rds only (suffix _cnn_bands13), no figure.
 #
 # Run from the repository root, after data/clean_address_panel.R:
 #   Rscript analysis/04_matched_es_addresses.R            # permanent
 #   Rscript analysis/04_matched_es_addresses.R seasonal   # seasonal
 #   Rscript analysis/04_matched_es_addresses.R permanent business   # subsample
 #   Rscript analysis/04_matched_es_addresses.R permanent all cnn    # location score
+#   Rscript analysis/04_matched_es_addresses.R permanent all cnn bands13  # 13-band score
 #
 # Inputs:  data/processed/address_points.gpkg,
 #          data/processed/address_permit_counts.csv,
 #          data/processed/montreal_street_segments.gpkg,
-#          analysis/output/location_scores[_seed2].csv (cnn mode)
+#          analysis/output/location_scores[_seed2][_bands13].csv,
+#          data/processed/building_uses_2000_2003.csv (cnn mode)
 # Outputs: figures/es_addresses_renovation[_seasonal][_use][_cnn].pdf,
 #          analysis/output/04_matched_es_addresses[_seasonal][_use][_cnn].rds,
 #          analysis/output/diagnostics/04_pscore_addresses[_seasonal][_use].pdf (ps) or
@@ -83,20 +93,25 @@ args <- commandArgs(TRUE)
 treatment <- if (length(args) >= 1) args[1] else "permanent"
 use_sample <- if (length(args) >= 2) args[2] else "all"
 matching <- if (length(args) >= 3) args[3] else "ps"
+score_tag <- if (length(args) >= 4) args[4] else ""
 stopifnot(treatment %in% c("permanent", "seasonal"), use_sample %in% c("all", "residential", "business"),
-          matching %in% c("ps", "cnn"))
+          matching %in% c("ps", "cnn"), score_tag %in% c("", "bands13"),
+          score_tag == "" || matching == "cnn")
 if (matching == "cnn" && treatment != "permanent") {
   stop("cnn matching is available for permanent treatment only (the seasonal CNN was dropped)")
 }
 suffix <- paste0(if (treatment == "seasonal") "_seasonal" else "",
                  if (use_sample != "all") paste0("_", use_sample) else "",
-                 if (matching == "cnn") "_cnn" else "")
+                 if (matching == "cnn") "_cnn" else "",
+                 if (score_tag != "") paste0("_", score_tag) else "")
+score_file_tag <- if (score_tag != "") paste0("_", score_tag) else ""
 
 points_path   <- file.path("data", "processed", "address_points.gpkg")
 counts_path   <- file.path("data", "processed", "address_permit_counts.csv")
 segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
-score_path    <- file.path("analysis", "output", "location_scores.csv")
-score2_path   <- file.path("analysis", "output", "location_scores_seed2.csv")
+score_path    <- file.path("analysis", "output", paste0("location_scores", score_file_tag, ".csv"))
+score2_path   <- file.path("analysis", "output", paste0("location_scores_seed2", score_file_tag, ".csv"))
+buildings_path <- file.path("data", "processed", "building_uses_2000_2003.csv")
 out_dir       <- file.path("analysis", "output")
 diag_dir      <- file.path(out_dir, "diagnostics")
 fig_path      <- file.path("figures", paste0("es_addresses_renovation", suffix, ".pdf"))
@@ -125,6 +140,15 @@ covariates <- c(
   reno_2003       = "Renovation permit in 2003",
   pre_any         = "Years 2000-2003 with any permit"
 )
+# Balance only (cnn mode), never matched on.
+use_covariates <- c(
+  use_commercial_50m    = "Commercial buildings within 50 m, 2000-2003",
+  use_mixed_50m         = "Mixed-use buildings within 50 m, 2000-2003",
+  use_industrial_50m    = "Industrial buildings within 50 m, 2000-2003",
+  use_institutional_50m = "Institutional buildings within 50 m, 2000-2003",
+  use_residential_50m   = "Residential buildings within 50 m, 2000-2003"
+)
+use_radius <- 50  # metres
 mahal_vars <- names(covariates)[1:6]  # continuous segment covariates
 exact_vars <- c("borough", "road_group", paste0("reno_", pre_years), "pre_any")
 road_groups <- c(local = "local", `pedestrian way` = "local", private = "local",
@@ -232,6 +256,20 @@ if (matching == "cnn") {
     stop(addr[is.na(location_score), .N], " candidate addresses have no location score; rerun analysis/06_location_score_cnn.R")
   }
   addr[, logit_location_score := logit_clamped(location_score)]
+
+  # Buildings of each use within 50 m of the address (balance only).
+  bld <- fread(buildings_path, select = c("x", "y", "use"))
+  bld <- st_as_sf(bld, coords = c("x", "y"), crs = 32188)
+  apts <- pts[match(addr$ID_ADRESSE, pts$ID_ADRESSE), ]
+  stopifnot(st_crs(apts) == st_crs(bld), identical(apts$ID_ADRESSE, addr$ID_ADRESSE))
+  for (v in names(use_covariates)) {
+    u <- sub("^use_(.*)_50m$", "\\1", v)
+    stopifnot(any(bld$use == u))
+    addr[, (v) := lengths(st_is_within_distance(apts, bld[bld$use == u, ], dist = use_radius))]
+  }
+  stopifnot(!anyNA(addr[, names(use_covariates), with = FALSE]))
+  cat("\nMean buildings of each use within 50 m (2000-2003), by group:\n")
+  print(addr[, lapply(.SD, mean), by = group, .SDcols = names(use_covariates)], digits = 3)
 }
 
 # ---- Matching ----------------------------------------------------------------
@@ -254,11 +292,17 @@ if (matching == "ps") {
 score_col <- if (matching == "ps") "logit_ps" else "logit_location_score"
 score_label <- if (matching == "ps") "Propensity score (logit)" else "Location score (logit)"
 print(m)
-bal <- summary(m, un = TRUE, standardize = TRUE)
-bal_rows <- c("distance", names(covariates), paste0("road_group", c("local", "collector", "artery")))
+balance_only <- if (matching == "cnn") use_covariates else character()
+bal <- if (matching == "cnn") {
+  summary(m, un = TRUE, standardize = TRUE,
+          addlvariables = as.data.frame(addr[, names(balance_only), with = FALSE]))
+} else summary(m, un = TRUE, standardize = TRUE)
+bal_rows <- c("distance", names(covariates), paste0("road_group", c("local", "collector", "artery")),
+              names(balance_only))
 smd <- data.table(
   variable = bal_rows,
-  label = c(score_label, unname(covariates), paste("Road group:", c("local", "collector", "artery"))),
+  label = c(score_label, unname(covariates), paste("Road group:", c("local", "collector", "artery")),
+            unname(balance_only)),
   smd_before = bal$sum.all[bal_rows, "Std. Mean Diff."],
   smd_after = bal$sum.matched[bal_rows, "Std. Mean Diff."],
   var_ratio_after = bal$sum.matched[bal_rows, "Var. Ratio"]
@@ -272,7 +316,9 @@ addr[, weight := m$weights]
 cat(sprintf("\nMatched: %d treated, %d controls; %d treated unmatched (no control in their exact cell within the caliper)\n",
             addr[weight > 0 & treat == 1, .N], addr[weight > 0 & treat == 0, .N],
             addr[treat == 1 & weight == 0, .N]))
-cat(sprintf("Max abs SMD after matching (excluding the score): %.3f\n", max(abs(smd$smd_after[-1]))))
+cat(sprintf("Max abs SMD after matching (excluding the score%s): %.3f\n",
+            if (matching == "cnn") ", including the five 50 m use counts" else "",
+            max(abs(smd$smd_after[-1]))))
 
 # Held-out AUC for treated vs candidate-control addresses, on the CNN's
 # grid-cluster folds: the location score is already out of fold; the logit
@@ -458,17 +504,19 @@ print(summary_tab, digits = 3)
 # The paper shows the main permanent run at full width and the others half
 # width, so each is drawn at its printed size.
 full_width <- treatment == "permanent" && use_sample == "all"
-fig <- plot_event_study(
-  sa$es$es,
-  x_lab = "Years since pedestrianization",
-  y_lab = "ATT on P(renovation permit)"
-)
-save_pdf(fig, fig_path,
-         width = if (full_width) text_width else 0.49 * text_width,
-         height = if (full_width) 3.2 else 2.4)
+if (score_tag == "") {
+  fig <- plot_event_study(
+    sa$es$es,
+    x_lab = "Years since pedestrianization",
+    y_lab = "ATT on P(renovation permit)"
+  )
+  save_pdf(fig, fig_path,
+           width = if (full_width) text_width else 0.49 * text_width,
+           height = if (full_width) 3.2 else 2.4)
+}
 
 saveRDS(list(matchit = m, balance = smd, sa = sa, sa_no_new_build = sa_no_new,
              summary = summary_tab,
-             sample = addr, matching = matching, auc = auc_tab, seed2 = seed2),
+             sample = addr, matching = matching, score_tag = score_tag, auc = auc_tab, seed2 = seed2),
         file.path(out_dir, paste0("04_matched_es_addresses", suffix, ".rds")))
-message("Saved ", fig_path)
+message("Saved ", file.path(out_dir, paste0("04_matched_es_addresses", suffix, ".rds")))
