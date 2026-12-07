@@ -19,6 +19,17 @@
 #   pop_density, median_income, renter_share, carfree_share
 #              2006 Census values of the dissemination area (DA) covering the
 #              cell centre (NA outside any DA, or where suppressed)
+#   use_commercial, use_mixed, use_industrial, use_institutional, use_residential
+#              use bands: buildings in the cell by their use from permits
+#              issued 2000-2003 only (borough records start in different
+#              years). A building is a matched address (at the address point)
+#              or, without an address match, the permit's location (as for
+#              the permit bands); permits with neither an address match nor
+#              coordinates sit at their segment's midpoint and those of one
+#              segment collapse to one building. A building takes one use, by
+#              precedence mixed > commercial > industrial > institutional >
+#              residential, and counts once. Labels from permit_use() in
+#              data/address_helpers.R.
 # The raster covers the street network plus a 1 km margin, so a 1 km window
 # around any segment midpoint lies inside it.
 #
@@ -29,17 +40,28 @@
 # Inputs:  data/processed/montreal_street_segments.gpkg,
 #          data/processed/address_points.gpkg,
 #          data/processed/permit_segment_matches.csv,
+#          data/processed/permit_address_matches.csv,
+#          data/processed/location_raster.tif if it exists (the previous
+#            build: its first 13 bands must come out identical; skipped on a
+#            fresh checkout),
 #          data/raw/permis-construction.csv,
 #          data/raw/metro_stations_osm.geojson,
 #          data/raw/census2006_da_montreal.gpkg
 # Outputs: data/processed/location_raster.tif (float32, one band per layer),
-#          data/processed/segment_midpoints.csv
+#          data/processed/segment_midpoints.csv,
+#          data/processed/building_uses_2000_2003.csv (one row per building
+#            in the use bands: key, x, y, use, permit count and years),
+#          data/processed/address_use_counts_50m.csv (one row per address
+#            point: buildings of each use within 50 m, read by
+#            analysis/04_matched_es_addresses.R as balance-only covariates)
 
 suppressPackageStartupMessages({
   library(sf)
   library(terra)
   library(data.table)
+  library(stringi)
 })
+source(file.path("data", "address_helpers.R"))  # use_levels, permit_use, pre_treatment_buildings
 
 # ---- Settings ----------------------------------------------------------------
 
@@ -51,6 +73,9 @@ seg_match_path <- file.path(processed_dir, "permit_segment_matches.csv")
 permits_path  <- file.path(raw_dir, "permis-construction.csv")
 metro_path    <- file.path(raw_dir, "metro_stations_osm.geojson")
 census_path   <- file.path(raw_dir, "census2006_da_montreal.gpkg")
+addr_match_path <- file.path(processed_dir, "permit_address_matches.csv")
+buildings_path <- file.path(processed_dir, "building_uses_2000_2003.csv")
+use_counts_path <- file.path(processed_dir, "address_use_counts_50m.csv")
 raster_path   <- file.path(processed_dir, "location_raster.tif")
 midpoint_path <- file.path(processed_dir, "segment_midpoints.csv")
 crs_metric    <- 32188
@@ -58,6 +83,7 @@ cell_size     <- 25      # metres
 margin        <- 1000    # metres around the street network
 line_step     <- 2.5     # metres between points sampled along centrelines
 pre_years     <- 2000:2003
+use_radius    <- 50      # metres, the address use counts
 window_half   <- 20      # cells; the CNN window is 2 x 20 cells (1 km) around a midpoint
 cluster_size  <- 1000    # metres, the inference grid cluster
 metro_offisland <- c("Cartier", "De la Concorde", "Montmorency")  # Laval, opened 2007
@@ -157,6 +183,56 @@ permit_layers <- lapply(names(permit_types), function(t) {
 })
 names(permit_layers) <- paste0("permits_", permit_types)
 
+# ---- Use bands ---------------------------------------------------------------
+
+# Permit labels follow the spec's mapping (issue #7), checked on the raw values.
+stopifnot(identical(
+  permit_use(c("Résidentiel - Mixte", "commercial - habitation", "Commercial", "COMMERCE DE DÉTAIL",
+               "SERVICE", "Services publics", "INDUSTRIE", "Gouvernemental",
+               "Équi.Colle. et Institutionnels", "Communautaire", "public et institutionnel",
+               "HABITATION", "Résidentiel", "Résidentiel", "Industriel", "Résidentiel",
+               "Non", "Usage Multiple", "", NA),
+             c("", "", "", "", "", "", "", "", "", "", "", "", "", "Mixte", "Mixte", "Édifice à bureau",
+               "Catégorisé", "", "", NA)),
+  c("mixed", "mixed", "commercial", "commercial", "commercial", "institutional", "industrial",
+    "institutional", "institutional", "institutional", "institutional", "residential",
+    "residential", "mixed", "mixed", "commercial", NA, NA, NA, NA)))
+
+pre_bld <- pre_treatment_buildings(permits_path, addr_match_path, points_path, seg_match_path,
+                                   segments, mid_xy, years = pre_years)
+bld <- pre_bld$buildings
+bld_inside <- !is.na(bld$x) & !is.na(cellFromXY(grid, cbind(bld$x, bld$y)))
+cat(sprintf("Buildings with a use from %d-%d permits: %d (at an address %d, at a permit location %d); dropped (no location or off the grid) %d\n",
+            min(pre_years), max(pre_years), nrow(bld), sum(bld$by_address & bld_inside),
+            sum(!bld$by_address & bld_inside), sum(!bld_inside)))
+bld <- bld[bld_inside]
+print(table(factor(bld$use, levels = use_levels)))
+use_bands <- use_levels[c(2, 1, 3, 4, 5)]  # band order: commercial first, then mixed
+use_layers <- lapply(use_bands, function(u) {
+  b <- bld[use == u]
+  count_layer(cbind(b$x, b$y))
+})
+names(use_layers) <- paste0("use_", use_bands)
+# Only 2000-2003 permits contribute: checked on the issue dates as read, of
+# the permits behind the buildings kept.
+contrib <- pre_bld$permits[building %in% bld$building]
+issued <- as.IDate(contrib$date_emission)
+stopifnot(!anyNA(issued), all(issued >= as.IDate(sprintf("%d-01-01", min(pre_years)))),
+          all(issued <= as.IDate(sprintf("%d-12-31", max(pre_years)))),
+          identical(contrib[, .N, keyby = building]$N, bld[order(building), n_permits]))
+fwrite(bld, buildings_path)
+
+# Buildings of each use within 50 m of each address point (balance-only
+# covariates of analysis/04_matched_es_addresses.R).
+bld_sf <- st_as_sf(bld, coords = c("x", "y"), crs = crs_metric)
+use_counts <- data.table(ID_ADRESSE = pts$ID_ADRESSE)
+for (u in use_bands) {
+  use_counts[, (paste0("use_", u, "_50m")) :=
+               lengths(st_is_within_distance(pts, bld_sf[bld_sf$use == u, ], dist = use_radius))]
+}
+stopifnot(!anyDuplicated(use_counts$ID_ADRESSE), !anyNA(use_counts))
+fwrite(use_counts, use_counts_path)
+
 # ---- Metro -------------------------------------------------------------------
 
 metro <- st_read(metro_path, quiet = TRUE)
@@ -183,10 +259,32 @@ names(census_layers) <- census_vars
 # ---- Write -------------------------------------------------------------------
 
 layers <- c(road, list(addresses = addresses), permit_layers, list(dist_metro = dist_metro),
-            census_layers)
+            census_layers, use_layers)
 r <- rast(lapply(layers, function(v) setValues(grid, v)))
 names(r) <- names(layers)
+
+# The five use bands are appended; each classified building counts once, in
+# one band.
+stopifnot(nlyr(r) == 18, identical(names(r)[14:18], paste0("use_", use_bands)))
+stopifnot(!anyDuplicated(bld$building), all(bld$use %in% use_levels),
+          sum(unlist(use_layers)) == nrow(bld),
+          all(sapply(use_levels, function(u) sum(use_layers[[paste0("use_", u)]]) == sum(bld$use == u))))
+# The first 13 bands must not change: compare with the raster on disk (the
+# previous build), read into memory before it is overwritten.
+if (file.exists(raster_path)) {
+  prev <- rast(raster_path)[[1:13]]
+  prev <- list(names = names(prev), geom = rast(prev), values = values(prev))
+} else {
+  prev <- NULL
+  cat("No previous location_raster.tif: skipping the check that the first 13 bands are unchanged\n")
+}
 writeRaster(r, raster_path, overwrite = TRUE, datatype = "FLT4S", gdal = c("COMPRESS=DEFLATE"))
+if (!is.null(prev)) {
+  new <- rast(raster_path)[[1:13]]
+  stopifnot(identical(prev$names, names(new)), compareGeom(prev$geom, new),
+            identical(prev$values, values(new)))
+  cat("First 13 bands identical to the previous location_raster.tif\n")
+}
 cat("\nBand summaries:\n")
 print(global(r, c("mean", "max"), na.rm = TRUE), digits = 3)
 
@@ -206,4 +304,4 @@ mid <- data.table(
 stopifnot(!anyNA(mid$row), !anyNA(mid$col), min(mid$row) > window_half, min(mid$col) > window_half,
           max(mid$row) <= nrow(grid) - window_half, max(mid$col) <= ncol(grid) - window_half)
 fwrite(mid, midpoint_path)
-message("Saved ", raster_path, " and ", midpoint_path)
+message("Saved ", raster_path, ", ", midpoint_path, ", ", buildings_path, " and ", use_counts_path)
