@@ -1,7 +1,7 @@
 # Location score: a small convolutional neural network (CNN), trained on
 # pre-treatment raster maps, gives each street segment its estimated
 # resemblance to a pedestrianized segment (after Pollmann 2026, Econometrica,
-# section 4.2). analysis/04_matched_es_addresses.R matches on it in `cnn` mode.
+# section 4.2). analysis/04_matched_es_addresses.R matches on it.
 #
 # Design:
 # - Input: the 1 km x 1 km window (40 x 40 cells of 25 m) of
@@ -13,8 +13,8 @@
 #   trained with them failed the pre-registered rule (seed stability;
 #   analysis/spec-ledger.md, 2026-12-03) and was dropped.
 #   With the argument `use_bands`, the network trains on all 18 bands instead
-#   and every output takes the suffix _bands18 (the dropped score, kept for
-#   analysis/07_compare_matching.R and the decision check).
+#   and every output takes the suffix _bands18 (the dropped score, kept to
+#   reproduce the 2026-12-03 decision; nothing downstream reads it).
 #   Windows are not rotated to the street; training uses random 90-degree
 #   turns and mirror flips instead.
 # - Permanent treatment only. Positives: every permanent pedestrianized

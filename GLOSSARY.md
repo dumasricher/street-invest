@@ -13,7 +13,7 @@ A project closed year-round, either from the start or after a temporary pilot ("
 _Avoid_: pedestrian mall
 
 **Seasonal project**:
-A project closed only in some seasons, usually every summer. It is not treatment, and the main exhibits leave it out.
+A project closed only in some seasons, usually every summer. It is not treatment and is not studied; it only keeps nearby addresses out of the control pool.
 _Avoid_: temporary project (ambiguous with temporary-to-permanent pilots)
 
 **Treated segment**:
@@ -53,12 +53,12 @@ A bin of cohorts used for display: before 2000, 2004–09, 2010–13, 2014–15,
 An address with no pedestrianization project of either type within 200 m, in a borough that has treated addresses.
 
 **Matched address sample**:
-The treated addresses and the candidate controls matched to them (3 to 1) that the headline event study uses. It is the reference sample for descriptive statistics.
+The treated addresses and the candidate controls matched to them (3 to 1) on the location score that the headline event study uses. It is the reference sample for descriptive statistics.
 _Avoid_: estimation sample, analysis sample (unless the sample is named)
 
 **Location score**:
-A street segment's estimated resemblance to a pedestrianized segment, judged only from maps of its surroundings before treatment. Each address carries its segment's score.
-_Avoid_: propensity score (the logit in the headline matching), activation score
+A street segment's estimated resemblance to a permanent pedestrianized segment, judged by a CNN only from maps of its surroundings before treatment. Each address carries its segment's score, and the matched address sample is matched on it.
+_Avoid_: propensity score (the dropped logit matching), activation score
 
 **Building use**:
 An address's use, read from the building type on its permits issued before the first cohort: residential, business, mixed, or other. It defines the residential and business subsamples.

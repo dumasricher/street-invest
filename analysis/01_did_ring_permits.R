@@ -1,19 +1,19 @@
 # Staggered difference-in-differences: building permits near pedestrianized
 # streets, inner ring (within 200 m) versus outer ring (1-2 km), for log(1 +
-# permits) in total and by permit type. The treatment is either permanent
-# pedestrianization (default) or seasonal (summer) pedestrianization.
+# permits) in total and by permit type. The treatment is permanent
+# pedestrianization; seasonal projects are not treatment and are kept out of
+# both groups.
 #
 # Design, following Baker et al. (2026, JEL), section 5.2:
 # - Units are street segments, 2000-2017, balanced on permit coverage.
-# - Treated: segments within 200 m of a pedestrianized segment of the chosen
-#   type. The cohort G is the first year any such segment within 200 m is
+# - Treated: segments within 200 m of a permanent pedestrianized segment. The
+#   cohort G is the first year any such segment within 200 m is
 #   pedestrianized (from 2004). Treatment is absorbing from G. Segments exposed
-#   before 2000 or near an undated project are dropped.
-# - Comparison: never-treated segments 1-2 km from every segment of the chosen
-#   type (assumption PT-GT-NEV), and more than 200 m from the other type.
+#   before 2000 or near an undated project are dropped, as are seasonal
+#   segments themselves.
+# - Comparison: never-treated segments 1-2 km from every permanent segment
+#   (assumption PT-GT-NEV), and more than 200 m from any seasonal segment.
 #   Segments 200 m-1 km away are a buffer and are dropped.
-# - Seasonal run only: treated segments within 200 m of a permanent
-#   pedestrianization are dropped, so the estimate is not a mix of the two.
 # - ATT(g, t) by Sun and Abraham (2021) via fixest::sunab, which equals the
 #   Callaway-Sant'Anna never-treated estimator (guide, eq. 28-29), base period
 #   g - 1. Aggregated to event time with cohort-size weights (eq. 31), with
@@ -28,17 +28,16 @@
 #   pre-trend test uses a wild cluster restricted bootstrap (Webb weights).
 #
 # Run from the repository root, after data/clean_montreal_street_panel.R:
-#   Rscript analysis/01_did_ring_permits.R            # permanent
-#   Rscript analysis/01_did_ring_permits.R seasonal   # seasonal
+#   Rscript analysis/01_did_ring_permits.R
 # Optional radii (metres): treated radius, then the comparison ring, e.g.
-#   Rscript analysis/01_did_ring_permits.R permanent 50 50 200
+#   Rscript analysis/01_did_ring_permits.R 50 50 200
 # Non-default radii add a suffix such as _r50_c50-200 to every output.
 #
 # Inputs:  data/processed/montreal_street_segment_panel.csv
 #          data/processed/montreal_street_segments.gpkg
-# Outputs: figures/did_ring_permits{,_seasonal}.pdf,
-#          analysis/output/01_did_ring_permits{,_seasonal}.rds,
-#          analysis/output/diagnostics/01_raw_trends{,_seasonal}.pdf
+# Outputs: figures/did_ring_permits.pdf,
+#          analysis/output/01_did_ring_permits.rds,
+#          analysis/output/diagnostics/01_raw_trends.pdf
 
 suppressPackageStartupMessages({
   library(sf)
@@ -55,12 +54,11 @@ set.seed(20261123)  # sup-t critical values are simulated
 # ---- Settings ----------------------------------------------------------------
 
 args <- commandArgs(trailingOnly = TRUE)
-treatment <- match.arg(if (length(args)) args[1] else "permanent", c("permanent", "seasonal"))
-radii <- if (length(args) >= 4) as.numeric(args[2:4]) else c(200, 1000, 2000)
+stopifnot(length(args) %in% c(0, 3))
+radii <- if (length(args) == 3) as.numeric(args) else c(200, 1000, 2000)
 stopifnot(!anyNA(radii), radii[1] <= radii[2], radii[2] < radii[3])
-suffix <- paste0(if (treatment == "seasonal") "_seasonal" else "",
-                 if (!identical(radii, c(200, 1000, 2000)))
-                   sprintf("_r%g_c%g-%g", radii[1], radii[2], radii[3]) else "")
+suffix <- if (!identical(radii, c(200, 1000, 2000)))
+  sprintf("_r%g_c%g-%g", radii[1], radii[2], radii[3]) else ""
 panel_path    <- file.path("data", "processed", "montreal_street_segment_panel.csv")
 segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
 out_dir       <- file.path("analysis", "output")
@@ -69,7 +67,7 @@ fig_path      <- file.path("figures", paste0("did_ring_permits", suffix, ".pdf")
 years         <- 2000:2017
 inner_radius  <- radii[1]       # treated ring, metres (default 200)
 outer_ring    <- radii[2:3]     # comparison ring, metres (default 1-2 km)
-other_buffer  <- 200            # controls must be farther than this from the other treatment type
+seasonal_buffer <- 200          # controls must be farther than this from any seasonal segment
 grid_size     <- 1000           # cluster cells, metres
 never         <- 10000          # sunab code for never-treated
 event_window  <- c(-6, 8)       # event times shown in the figure
@@ -97,14 +95,9 @@ segments <- st_read(segments_path, layer = "segments", quiet = TRUE)
 panel <- fread(panel_path, colClasses = c(ID_TRC = "character"),
                select = c("ID_TRC", "year", names(outcomes), "permits_observed"))
 
-# Exposure: pedestrianized segments of the chosen type ("own") within the
-# inner radius. "other" is the other type.
-own_flag <- if (treatment == "permanent") segments$ever_treated == 1 else segments$seasonal_segment == 1
-other_flag <- if (treatment == "permanent") segments$seasonal_segment == 1 else segments$ever_treated == 1
-ped <- segments[own_flag, ]
-ped$treatment_year <- if (treatment == "permanent") ped$treatment_year else ped$seasonal_year
+# Exposure: permanent pedestrianized segments within the inner radius.
+ped <- segments[segments$ever_treated == 1, ]
 near <- st_is_within_distance(segments, ped, dist = inner_radius)
-near_other <- lengths(st_is_within_distance(segments, segments[other_flag, ], dist = inner_radius)) > 0
 exposure <- data.table(
   ID_TRC = segments$ID_TRC,
   n_near = lengths(near),
@@ -118,24 +111,21 @@ exposure <- data.table(
 xy <- st_coordinates(st_centroid(st_geometry(segments)))
 seg <- data.table(
   ID_TRC = segments$ID_TRC,
-  dist_own = if (treatment == "permanent") segments$dist_to_treated_m else segments$dist_to_seasonal_m,
-  dist_other = if (treatment == "permanent") segments$dist_to_seasonal_m else segments$dist_to_treated_m,
-  is_other = other_flag,
-  near_other = near_other,
+  dist_perm = segments$dist_to_treated_m,
+  dist_seasonal = segments$dist_to_seasonal_m,
+  is_seasonal = segments$seasonal_segment == 1,
   length_m = segments$segment_length_m,
   borough = segments$ARR_GCH,
   grid = paste(floor(xy[, 1] / grid_size), floor(xy[, 2] / grid_size), sep = "_")
 )[exposure, on = "ID_TRC"]
 
 seg[, group := fcase(
-  n_near > 0 & !is_other & !any_undated & first_year >= min(years) &
-    (treatment == "permanent" | !near_other), "treated",
-  n_near > 0, "dropped: exposed before 2000, undated, or other type",
-  dist_own > outer_ring[1] & dist_own <= outer_ring[2] &
-    !is_other & dist_other > other_buffer, "control",
-  default = "dropped: buffer, beyond comparison ring or near other type"
+  n_near > 0 & !is_seasonal & !any_undated & first_year >= min(years), "treated",
+  n_near > 0, "dropped: exposed before 2000, undated, or seasonal",
+  dist_perm > outer_ring[1] & dist_perm <= outer_ring[2] &
+    !is_seasonal & dist_seasonal > seasonal_buffer, "control",
+  default = "dropped: buffer, beyond comparison ring or near a seasonal segment"
 )]
-cat("Treatment:", treatment, "\n")
 seg[, cohort := fifelse(group == "treated", first_year, never)]
 print(seg[, .N, by = group])
 
@@ -355,7 +345,7 @@ plot_es <- rbindlist(lapply(names(outcomes), function(y) {
 plot_es[, outcome := factor(outcome, levels = unname(outcomes))]
 fig <- plot_event_study(
   plot_es,
-  x_lab = sprintf("Years since the first %s pedestrianization within %g m", treatment, inner_radius),
+  x_lab = sprintf("Years since the first permanent pedestrianization within %g m", inner_radius),
   y_lab = "ATT on log(1 + permits per segment-year)"
 ) + facet_wrap(~outcome, ncol = 3, scales = "free_y")
 save_pdf(fig, fig_path, height = 4)

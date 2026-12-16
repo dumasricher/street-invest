@@ -78,11 +78,12 @@ them if the cleaner has changed.
     studies or make the reason for keeping them explicit.
   - 18 have no year (`treatment_year_missing == 1`, `treated` is `NA`). Drop
     them from both the treated group and the controls.
-- **Seasonal segments** (`seasonal_segment == 1`, 35 segments) are not treated,
-  but they are poor controls. Exclude them from controls by default, and report
-  a robustness check that keeps them.
+- **Seasonal segments** (`seasonal_segment == 1`, 35 segments) are not treated
+  and are not studied: the project covers permanent pedestrianization only.
+  Keep them, and addresses within 200 m of them, out of the controls.
 - **`permanent_year`** differs from `treatment_year` for temporary-to-permanent
-  projects. Say which date defines treatment, and test the other.
+  projects. Treatment is dated by `treatment_year` (the pilot year); those
+  projects stay treated.
 - **Staggered adoption.** Two-way FE with already-treated units as controls is
   biased under heterogeneous effects. Use `fixest::sunab(treatment_year, year)`
   (Sun-Abraham) for event studies, and code never-treated segments with a
@@ -102,9 +103,11 @@ them if the cleaner has changed.
   errors are fragile. Cluster by `ID_TRC` by default and justify it. Also
   report a coarser level (street or borough, via the GeoPackage) or wild
   cluster bootstrap if the result matters.
-- **Controls.** The proposal (`text/project_proposal.tex`) plans a matched
-  control group. Until that matching exists, say which control group is used
-  (all observed untreated segments, same borough, distance band, ...).
+- **Controls.** The headline design matches addresses 3:1 on the CNN location
+  score (`analysis/06_location_score_cnn.R`, then
+  `analysis/04_matched_es_addresses.R`), exact on borough, road group and
+  pre-period permits. Logit propensity-score matching was dropped
+  (2026-12-16); do not reintroduce it without the user asking.
 
 ---
 

@@ -1,85 +1,64 @@
-# Address-level matched event study of renovation permits around
-# pedestrianized streets (Sun-Abraham on a propensity-score matched sample).
+# Address-level matched event study of renovation permits around permanently
+# pedestrianized streets (Sun-Abraham on a sample matched on the CNN location
+# score).
 #
 # Design:
 # - Units are the City's address points (data/clean_address_panel.R), 2000-2017,
 #   with permits covered from 2000 (the address's segment observed every year).
 # - Outcome: 1 if the address has at least one transformation (renovation)
 #   permit in the year (linear probability).
-# - Treated: addresses within 50 m of a permanent pedestrianized segment. The
-#   cohort G is the first year any permanent pedestrianized segment within
-#   50 m is pedestrianized, 2004-2017; addresses near an undated or pre-2000
-#   project are dropped.
-#   With the argument `seasonal`, treatment is instead a seasonal (temporary,
-#   summer) pedestrianized segment within 50 m, the cohort is its first
-#   closure year (seasonal_year), and addresses also within 50 m of a
-#   permanent segment are dropped so the two treatments do not mix.
-# - Optional second argument `residential` or `business`: restrict treated and
+# - Treated: addresses within 50 m of a permanent pedestrianized segment
+#   (temporary-to-permanent projects included). The cohort G is the first
+#   year any permanent pedestrianized segment within 50 m is pedestrianized,
+#   pilot year included, 2004-2017; addresses near an undated or pre-2000
+#   project are dropped. Seasonal projects are not treatment.
+# - Optional argument `residential` or `business`: restrict treated and
 #   candidate controls to addresses of that building_use (from permits issued
 #   before 2004, see data/README.md) before matching.
-# - Candidate controls: addresses with no pedestrianized segment of either
-#   type within 200 m (no further spillover buffer). Boroughs with treated
-#   addresses only.
-# - Covariates: those of the address's street segment (log metro distance,
-#   intersection density, 2006 census, road group), the address's renovation
-#   permit indicator in each year 2000-2003 and its number of 2000-2003 years
-#   with any permit, and the borough.
+# - Candidate controls: addresses with no pedestrianization project, permanent
+#   or seasonal, within 200 m (no further spillover buffer). Boroughs with
+#   treated addresses only.
+# - Covariates (balance and exact matching): those of the address's street
+#   segment (log metro distance, intersection density, 2006 census, road
+#   group), the address's renovation permit indicator in each year 2000-2003
+#   and its number of 2000-2003 years with any permit, and the borough. Five
+#   balance-only covariates, never matched on: the number of 2000-2003
+#   buildings of each use (the use bands' buildings) within 50 m of the
+#   address, from data/processed/address_use_counts_50m.csv.
 # - Road group: the segment's geobase class collapsed to local, collector and
 #   artery (secondary, principal, highway). Class is the current one, and some
 #   pedestrianized segments were reclassified as pedestrian ways after
 #   treatment, so pedestrian ways (and the other minor classes) count as local.
-# - Matching: 3:1 nearest neighbour without replacement, exact on borough,
-#   road group, the four yearly renovation indicators and the any-permit
-#   count; within those cells, Mahalanobis distance on the six continuous
-#   segment covariates, among controls within 0.2 SD of the treated address's
-#   logit propensity score (logit on all covariates).
-# - Estimation as in 03_matched_did_sites.R: fixest::sunab with never-treated
+# - Location score: each address takes its segment's out-of-fold score from
+#   the CNN of analysis/06_location_score_cnn.R (13-band pre-treatment maps).
+# - Matching: 3:1 nearest neighbour on the logit of the location score,
+#   without replacement, exact on borough, road group, the four yearly
+#   renovation indicators and the any-permit count, within a 0.2 SD caliper
+#   on that logit. The run reports the held-out AUC of the location score for
+#   treated vs candidate-control addresses and how much the matched sample
+#   changes with the second-seed scores.
+# - Estimation as in 01_did_ring_permits.R: fixest::sunab with never-treated
 #   matched controls, address and year FE, matching weights, cohort-size
 #   aggregation to event time, pointwise and sup-t bands. SEs and wild cluster
 #   restricted bootstrap p-values (Webb weights) by 1 km grid cell.
 #   Robustness: the same without addresses whose first 2000-2017 permit is
 #   new construction (addresses that may not have existed in 2000).
-# - Optional third argument `cnn` (default `ps`): match instead on the
-#   location score of the address's segment, from the CNN of
-#   analysis/06_location_score_cnn.R (out-of-fold, pre-treatment maps).
-#   Permanent treatment only: the seasonal CNN was dropped.
-#   3:1 nearest neighbour on the logit of the location score, without
-#   replacement, with the same exact matches, a 0.2 SD caliper on that logit,
-#   and no Mahalanobis step. The run also reports the held-out AUC of the
-#   location score and of the logit propensity score (refit out of fold on
-#   the CNN's grid-cluster folds) for treated vs candidate-control addresses,
-#   and how much the matched sample changes with the second-seed scores.
-#   analysis/07_compare_matching.R then compares the two matchings.
-#   The live location score is the 13-band one (no use bands); the rds
-#   records the score's band count (`score_bands`, from script 06's rds) and
-#   tag (`score_tag`).
-#   The cnn balance table and max |SMD| also cover five balance-only
-#   covariates, never matched on: the number of 2000-2003 buildings of each
-#   use (the use bands' buildings) within 50 m of the address, from
-#   data/processed/address_use_counts_50m.csv.
-# - Optional fourth argument `bands18` (cnn mode only): use the dropped
-#   18-band (use-band) scores (location_scores[_seed2]_bands18.csv), so 07
-#   can compare them with the live score on the same balance set. Writes the
-#   rds only (suffix _cnn_bands18), no figure.
 #
-# Run from the repository root, after data/clean_address_panel.R (and, for
-# cnn, data/build_location_rasters.R and analysis/06_location_score_cnn.R):
-#   Rscript analysis/04_matched_es_addresses.R            # permanent
-#   Rscript analysis/04_matched_es_addresses.R seasonal   # seasonal
-#   Rscript analysis/04_matched_es_addresses.R permanent business   # subsample
-#   Rscript analysis/04_matched_es_addresses.R permanent all cnn    # location score
-#   Rscript analysis/04_matched_es_addresses.R permanent all cnn bands18  # dropped 18-band score
+# Run from the repository root, after data/clean_address_panel.R,
+# data/build_location_rasters.R and analysis/06_location_score_cnn.R:
+#   Rscript analysis/04_matched_es_addresses.R              # all addresses
+#   Rscript analysis/04_matched_es_addresses.R business     # subsample
 #
 # Inputs:  data/processed/address_points.gpkg,
 #          data/processed/address_permit_counts.csv,
 #          data/processed/montreal_street_segments.gpkg,
-#          analysis/output/location_scores[_seed2][_bands18].csv,
-#          analysis/output/06_location_score_cnn[_bands18].rds (cnn mode),
-#          data/processed/address_use_counts_50m.csv (cnn mode)
-# Outputs: figures/es_addresses_renovation[_seasonal][_use][_cnn].pdf,
-#          analysis/output/04_matched_es_addresses[_seasonal][_use][_cnn][_bands18].rds,
-#          analysis/output/diagnostics/04_pscore_addresses[_seasonal][_use].pdf (ps) or
-#          04_location_score_addresses[_use]_cnn[_bands18].pdf (cnn)
+#          data/processed/address_use_counts_50m.csv,
+#          analysis/output/location_scores[_seed2].csv,
+#          analysis/output/06_location_score_cnn.rds
+# Outputs: figures/es_addresses_renovation[_use].pdf,
+#          analysis/output/04_matched_es_addresses[_use].rds,
+#          analysis/output/diagnostics/04_location_score_addresses[_use].pdf,
+#          figures/location_score_density.pdf (all addresses only)
 
 suppressPackageStartupMessages({
   library(sf)
@@ -95,28 +74,17 @@ set.seed(20261126)  # matching ties, sup-t draws and bootstrap weights
 # ---- Settings ----------------------------------------------------------------
 
 args <- commandArgs(TRUE)
-treatment <- if (length(args) >= 1) args[1] else "permanent"
-use_sample <- if (length(args) >= 2) args[2] else "all"
-matching <- if (length(args) >= 3) args[3] else "ps"
-score_tag <- if (length(args) >= 4) args[4] else ""
-stopifnot(treatment %in% c("permanent", "seasonal"), use_sample %in% c("all", "residential", "business"),
-          matching %in% c("ps", "cnn"), score_tag %in% c("", "bands18"),
-          score_tag == "" || matching == "cnn")
-if (matching == "cnn" && treatment != "permanent") {
-  stop("cnn matching is available for permanent treatment only (the seasonal CNN was dropped)")
-}
-suffix <- paste0(if (treatment == "seasonal") "_seasonal" else "",
-                 if (use_sample != "all") paste0("_", use_sample) else "",
-                 if (matching == "cnn") "_cnn" else "",
-                 if (score_tag != "") paste0("_", score_tag) else "")
-score_file_tag <- if (score_tag != "") paste0("_", score_tag) else ""
+stopifnot(length(args) <= 1)
+use_sample <- if (length(args) == 1) args[1] else "all"
+stopifnot(use_sample %in% c("all", "residential", "business"))
+suffix <- if (use_sample != "all") paste0("_", use_sample) else ""
 
 points_path   <- file.path("data", "processed", "address_points.gpkg")
 counts_path   <- file.path("data", "processed", "address_permit_counts.csv")
 segments_path <- file.path("data", "processed", "montreal_street_segments.gpkg")
-score_path    <- file.path("analysis", "output", paste0("location_scores", score_file_tag, ".csv"))
-score2_path   <- file.path("analysis", "output", paste0("location_scores_seed2", score_file_tag, ".csv"))
-score_rds_path <- file.path("analysis", "output", paste0("06_location_score_cnn", score_file_tag, ".rds"))
+score_path    <- file.path("analysis", "output", "location_scores.csv")
+score2_path   <- file.path("analysis", "output", "location_scores_seed2.csv")
+score_rds_path <- file.path("analysis", "output", "06_location_score_cnn.rds")
 use_counts_path <- file.path("data", "processed", "address_use_counts_50m.csv")
 out_dir       <- file.path("analysis", "output")
 diag_dir      <- file.path(out_dir, "diagnostics")
@@ -126,7 +94,7 @@ pre_years     <- 2000:2003
 treat_radius  <- 50     # treated: within this distance of a treated segment, metres
 control_clear <- 200    # controls: no pedestrianized segment within this, metres
 match_ratio   <- 3
-caliper_sd    <- 0.2    # in SD of the matching score's logit (propensity or location score)
+caliper_sd    <- 0.2    # in SD of the logit location score
 grid_size     <- 1000   # cluster cells, metres
 never         <- 10000  # sunab code for never-treated
 event_window  <- c(-6, 8)
@@ -146,7 +114,6 @@ covariates <- c(
   reno_2003       = "Renovation permit in 2003",
   pre_any         = "Years 2000-2003 with any permit"
 )
-mahal_vars <- names(covariates)[1:6]  # continuous segment covariates
 exact_vars <- c("borough", "road_group", paste0("reno_", pre_years), "pre_any")
 road_groups <- c(local = "local", `pedestrian way` = "local", private = "local",
                  `business place` = "local", quay = "local", planned = "local",
@@ -160,22 +127,12 @@ pts <- st_read(points_path, layer = "address_points", quiet = TRUE)
 segments <- st_read(segments_path, layer = "segments", quiet = TRUE)
 counts <- fread(counts_path, select = c("ID_ADRESSE", "year", "permits_transformation", "permits_total"))
 
-if (treatment == "permanent") {
-  perm <- segments[segments$ever_treated == 1, ]
-  perm$start <- perm$treatment_year
-  dist_treat <- pts$dist_to_treated_m
-  mixed <- rep(FALSE, nrow(pts))
-} else {
-  perm <- segments[segments$seasonal_segment == 1, ]
-  perm$start <- perm$seasonal_year
-  dist_treat <- pts$dist_to_seasonal_m
-  mixed <- pts$dist_to_treated_m <= treat_radius  # also near a permanent segment
-}
-near <- which(dist_treat <= treat_radius + 1)  # +1: distances are rounded
+perm <- segments[segments$ever_treated == 1, ]
+near <- which(pts$dist_to_treated_m <= treat_radius + 1)  # +1: distances are rounded
 w <- st_is_within_distance(pts[near, ], perm, dist = treat_radius)
 first_year <- rep(NA_real_, nrow(pts))
 first_year[near] <- vapply(w, function(j) {
-  y <- perm$start[j]
+  y <- perm$treatment_year[j]
   if (length(y) == 0 || anyNA(y)) NA_real_ else min(y)
 }, numeric(1))
 n_near_perm <- integer(nrow(pts)); n_near_perm[near] <- lengths(w)
@@ -200,7 +157,7 @@ addr <- data.table(
   road_group = unname(road_groups[seg$road_class])
 )
 addr[, group := fcase(
-  n_near_perm > 0 & !mixed & !is.na(first_year) & first_year >= 2004 & first_year <= max(years), "treated",
+  n_near_perm > 0 & !is.na(first_year) & first_year >= 2004 & first_year <= max(years), "treated",
   n_near_perm == 0 & pts$dist_to_treated_m > control_clear & pts$dist_to_seasonal_m > control_clear, "control",
   default = "dropped"
 )]
@@ -237,11 +194,11 @@ print(addr[, table(road_group, treat)])
 cat(sprintf("Candidate sample: %d treated, %d controls, %d boroughs\n",
             addr[treat == 1, .N], addr[treat == 0, .N], nlevels(addr$borough)))
 
-# ---- Location score (cnn mode) -----------------------------------------------
+# ---- Location score ----------------------------------------------------------
 
 # Each address takes its segment's out-of-fold location score and fold.
 read_scores <- function(path) {
-  sc <- fread(path, colClasses = c(ID_TRC = "character"))[treatment_type == treatment]
+  sc <- fread(path, colClasses = c(ID_TRC = "character"))[treatment_type == "permanent"]
   stopifnot(!anyDuplicated(sc$ID_TRC))
   sc[, .(ID_TRC, location_score, fold)]
 }
@@ -250,43 +207,39 @@ auc <- function(score, y) {
   rk <- rank(score)
   (sum(rk[y == 1]) - sum(y == 1) * (sum(y == 1) + 1) / 2) / (sum(y == 1) * sum(y == 0))
 }
-score_bands <- NA_integer_
-use_band_counts_50m <- character()  # balance-only covariates (cnn mode), never matched on
-if (matching == "cnn") {
-  stopifnot(file.exists(score_path))
-  addr <- read_scores(score_path)[addr, on = "ID_TRC"]
-  if (anyNA(addr$location_score)) {
-    stop(addr[is.na(location_score), .N], " candidate addresses have no location score; rerun analysis/06_location_score_cnn.R")
-  }
-  addr[, logit_location_score := logit_clamped(location_score)]
-
-  # Which score this is: script 06's rds for the same tag records the band
-  # count; its held-out segment AUC must match the score file's.
-  stopifnot(file.exists(score_rds_path))
-  score_stats <- readRDS(score_rds_path)[[treatment]]$stats
-  sc_all <- fread(score_path, colClasses = c(ID_TRC = "character"))[
-    treatment_type == treatment & role != "ring"]
-  stopifnot(!is.null(score_stats), isTRUE(all.equal(
-    score_stats$auc_seed1, auc(qlogis(sc_all$location_score), as.integer(sc_all$role == "positive")))),
-    score_stats$n_bands == if (score_tag == "bands18") 18 else 13)
-  score_bands <- score_stats$n_bands
-  cat(sprintf("\nLocation score: %d bands (%s)\n", score_bands, basename(score_path)))
-
-  # Buildings of each use within 50 m of the address (balance only, from the
-  # data build).
-  use_counts <- fread(use_counts_path, colClasses = c(ID_ADRESSE = "character"))
-  cols <- grep("^use_.*_50m$", names(use_counts), value = TRUE)
-  i <- match(addr$ID_ADRESSE, use_counts$ID_ADRESSE)
-  stopifnot(length(cols) == 5, !anyNA(i))
-  for (v in cols) addr[, (v) := use_counts[[v]][i]]
-  use_names <- sub("^use_(.*)_50m$", "\\1", cols)
-  use_band_counts_50m <- setNames(
-    sprintf("%s buildings within 50 m, 2000-2003",
-            fifelse(use_names == "mixed", "Mixed-use",
-                    paste0(toupper(substr(use_names, 1, 1)), substring(use_names, 2)))), cols)
-  cat("\nMean buildings of each use within 50 m (2000-2003), by group:\n")
-  print(addr[, lapply(.SD, mean), by = group, .SDcols = names(use_band_counts_50m)], digits = 3)
+stopifnot(file.exists(score_path))
+addr <- read_scores(score_path)[addr, on = "ID_TRC"]
+if (anyNA(addr$location_score)) {
+  stop(addr[is.na(location_score), .N], " candidate addresses have no location score; rerun analysis/06_location_score_cnn.R")
 }
+addr[, logit_location_score := logit_clamped(location_score)]
+
+# Script 06's rds records the band count; its held-out segment AUC must match
+# the score file's.
+stopifnot(file.exists(score_rds_path))
+score_stats <- readRDS(score_rds_path)[["permanent"]]$stats
+sc_all <- fread(score_path, colClasses = c(ID_TRC = "character"))[
+  treatment_type == "permanent" & role != "ring"]
+stopifnot(!is.null(score_stats), isTRUE(all.equal(
+  score_stats$auc_seed1, auc(qlogis(sc_all$location_score), as.integer(sc_all$role == "positive")))),
+  score_stats$n_bands == 13)
+score_bands <- score_stats$n_bands
+cat(sprintf("\nLocation score: %d bands (%s)\n", score_bands, basename(score_path)))
+
+# Buildings of each use within 50 m of the address (balance only, from the
+# data build).
+use_counts <- fread(use_counts_path, colClasses = c(ID_ADRESSE = "character"))
+cols <- grep("^use_.*_50m$", names(use_counts), value = TRUE)
+i <- match(addr$ID_ADRESSE, use_counts$ID_ADRESSE)
+stopifnot(length(cols) == 5, !anyNA(i))
+for (v in cols) addr[, (v) := use_counts[[v]][i]]
+use_names <- sub("^use_(.*)_50m$", "\\1", cols)
+use_band_counts_50m <- setNames(
+  sprintf("%s buildings within 50 m, 2000-2003",
+          fifelse(use_names == "mixed", "Mixed-use",
+                  paste0(toupper(substr(use_names, 1, 1)), substring(use_names, 2)))), cols)
+cat("\nMean buildings of each use within 50 m (2000-2003), by group:\n")
+print(addr[, lapply(.SD, mean), by = group, .SDcols = names(use_band_counts_50m)], digits = 3)
 
 # ---- Matching ----------------------------------------------------------------
 
@@ -296,28 +249,15 @@ match_on_location_score <- function(logit_score) {
           ratio = match_ratio, replace = FALSE, caliper = caliper_sd, std.caliper = TRUE,
           exact = reformulate(exact_vars))
 }
-if (matching == "ps") {
-  m <- matchit(match_formula,
-               data = as.data.frame(addr), method = "nearest", distance = "glm",
-               link = "linear.logit", ratio = match_ratio, replace = FALSE,
-               caliper = caliper_sd, std.caliper = TRUE,
-               exact = reformulate(exact_vars), mahvars = reformulate(mahal_vars))
-  match_score <- list(col = "logit_ps", label = "Propensity score (logit)",
-                axis = "Logit propensity score", file = "04_pscore_addresses")
-} else {
-  m <- match_on_location_score(addr$logit_location_score)
-  match_score <- list(col = "logit_location_score", label = "Location score (logit)",
-                axis = "Logit location score", file = "04_location_score_addresses")
-}
+m <- match_on_location_score(addr$logit_location_score)
 print(m)
 bal <- summary(m, un = TRUE, standardize = TRUE,
-               addlvariables = if (length(use_band_counts_50m))
-                 as.data.frame(addr[, names(use_band_counts_50m), with = FALSE]))
+               addlvariables = as.data.frame(addr[, names(use_band_counts_50m), with = FALSE]))
 bal_rows <- c("distance", names(covariates), paste0("road_group", c("local", "collector", "artery")),
               names(use_band_counts_50m))
 smd <- data.table(
   variable = bal_rows,
-  label = c(match_score$label, unname(covariates), paste("Road group:", c("local", "collector", "artery")),
+  label = c("Location score (logit)", unname(covariates), paste("Road group:", c("local", "collector", "artery")),
             unname(use_band_counts_50m)),
   smd_before = bal$sum.all[bal_rows, "Std. Mean Diff."],
   smd_after = bal$sum.matched[bal_rows, "Std. Mean Diff."],
@@ -327,64 +267,47 @@ cat("\nBalance: standardized mean differences before and after matching\n")
 print(smd, digits = 3)
 print(bal$nn)
 
-addr[, (match_score$col) := m$distance]
+stopifnot(isTRUE(all.equal(unname(m$distance), addr$logit_location_score)))
 addr[, weight := m$weights]
 cat(sprintf("\nMatched: %d treated, %d controls; %d treated unmatched (no control in their exact cell within the caliper)\n",
             addr[weight > 0 & treat == 1, .N], addr[weight > 0 & treat == 0, .N],
             addr[treat == 1 & weight == 0, .N]))
-cat(sprintf("Max abs SMD after matching (excluding the score%s): %.3f\n",
-            if (length(use_band_counts_50m)) ", including the five 50 m use counts" else "",
+cat(sprintf("Max abs SMD after matching (excluding the score, including the five 50 m use counts): %.3f\n",
             max(abs(smd$smd_after[-1]))))
 
-# Held-out AUC for treated vs candidate-control addresses, on the CNN's
-# grid-cluster folds: the location score is already out of fold; the logit
-# propensity score (same specification as the ps matching) is refit on the
-# other four folds. Columns of a borough absent from the training folds get 0.
-auc_tab <- NULL; seed2 <- NULL
-if (matching == "cnn") {
-  X_ps <- model.matrix(match_formula, addr)
-  oof_ps <- numeric(nrow(addr))
-  for (k in sort(unique(addr$fold))) {
-    tr <- addr$fold != k
-    keep <- colSums(abs(X_ps[tr, , drop = FALSE])) > 0
-    fit <- suppressWarnings(glm.fit(X_ps[tr, keep, drop = FALSE], addr$treat[tr], family = binomial()))
-    b <- fit$coefficients; b[is.na(b)] <- 0
-    oof_ps[!tr] <- drop(X_ps[!tr, keep, drop = FALSE] %*% b)
-  }
-  auc_tab <- data.table(
-    score = c("Location score", "Propensity score (logit)"),
-    auc_heldout = c(auc(addr$logit_location_score, addr$treat), auc(oof_ps, addr$treat)))
-  addr[, logit_ps_oof := oof_ps]
-  cat(sprintf("\nHeld-out AUC, treated vs candidate controls (%d folds of 1 km grid cells):\n",
-              uniqueN(addr$fold)))
-  print(auc_tab, digits = 3)
+# Held-out AUC of the location score for treated vs candidate-control
+# addresses (the score is out of fold on the CNN's 1 km grid-cell folds).
+auc_heldout <- auc(addr$logit_location_score, addr$treat)
+cat(sprintf("\nHeld-out AUC of the location score, treated vs candidate controls (%d folds of 1 km grid cells): %.3f\n",
+            uniqueN(addr$fold), auc_heldout))
 
-  # Second-seed location scores: how much does the matched sample move?
-  if (file.exists(score2_path)) {
-    sc2 <- read_scores(score2_path)
-    ls2 <- logit_clamped(sc2$location_score[match(addr$ID_TRC, sc2$ID_TRC)])
-    stopifnot(!anyNA(ls2))
-    m2 <- match_on_location_score(ls2)
-    c1 <- addr$ID_ADRESSE[addr$treat == 0 & m$weights > 0]
-    c2 <- addr$ID_ADRESSE[addr$treat == 0 & m2$weights > 0]
-    seed2 <- data.table(
-      cor_logit_score = cor(addr$logit_location_score, ls2),
-      treated_matched_seed1 = sum(addr$treat == 1 & m$weights > 0),
-      treated_matched_seed2 = sum(addr$treat == 1 & m2$weights > 0),
-      controls_seed1 = length(c1), controls_seed2 = length(c2),
-      controls_shared = length(intersect(c1, c2)),
-      controls_jaccard = length(intersect(c1, c2)) / length(union(c1, c2)))
-    cat("\nSecond-seed location scores: correlation and matched-control overlap with the main seed\n")
-    print(seed2, digits = 3)
-  }
+# Second-seed location scores: how much does the matched sample move?
+seed2 <- NULL
+if (file.exists(score2_path)) {
+  sc2 <- read_scores(score2_path)
+  ls2 <- logit_clamped(sc2$location_score[match(addr$ID_TRC, sc2$ID_TRC)])
+  stopifnot(!anyNA(ls2))
+  m2 <- match_on_location_score(ls2)
+  c1 <- addr$ID_ADRESSE[addr$treat == 0 & m$weights > 0]
+  c2 <- addr$ID_ADRESSE[addr$treat == 0 & m2$weights > 0]
+  seed2 <- data.table(
+    cor_logit_score = cor(addr$logit_location_score, ls2),
+    treated_matched_seed1 = sum(addr$treat == 1 & m$weights > 0),
+    treated_matched_seed2 = sum(addr$treat == 1 & m2$weights > 0),
+    controls_seed1 = length(c1), controls_seed2 = length(c2),
+    controls_shared = length(intersect(c1, c2)),
+    controls_jaccard = length(intersect(c1, c2)) / length(union(c1, c2)))
+  cat("\nSecond-seed location scores: correlation and matched-control overlap with the main seed\n")
+  print(seed2, digits = 3)
 }
 
-score_plot <- rbind(addr[, .(score = get(match_score$col), weight = 1, group, stage = "Before matching")],
-                    addr[weight > 0, .(score = get(match_score$col), weight, group, stage = "After matching")])
+score_plot <- rbind(addr[, .(score = logit_location_score, weight = 1, group, stage = "Before matching")],
+                    addr[weight > 0, .(score = logit_location_score, weight, group, stage = "After matching")])
 score_plot[, `:=`(stage = factor(stage, c("Before matching", "After matching")),
                weight = weight / sum(weight)), by = .(stage, group)]
-save_pdf(plot_score_density(score_plot, match_score$axis),
-         file.path(diag_dir, paste0(match_score$file, suffix, ".pdf")), height = 2.8)
+score_fig <- plot_score_density(score_plot, "Logit location score")
+save_pdf(score_fig, file.path(diag_dir, paste0("04_location_score_addresses", suffix, ".pdf")), height = 2.8)
+if (use_sample == "all") save_pdf(score_fig, file.path("figures", "location_score_density.pdf"), height = 2.8)
 
 # ---- Panel -------------------------------------------------------------------
 
@@ -441,7 +364,7 @@ event_study <- function(model, data) {
        R_avg = t(w) %*% W, R_pre = W[pre, , drop = FALSE])
 }
 
-# WCR bootstrap as in 03, for weighted least squares: FE are partialled out
+# WCR bootstrap as in 01, for weighted least squares: FE are partialled out
 # with the matching weights, then rows are scaled by sqrt(weight).
 wild_boot <- function(model, R, data, B = n_boot) {
   data <- data[obs(model)]
@@ -512,23 +435,20 @@ print(summary_tab, digits = 3)
 
 # Titles and notes (sample, design, average ATT, bootstrap p-values) go in the
 # LaTeX caption; the summary table above has the numbers.
-# The paper shows the main permanent run at full width and the others half
-# width, so each is drawn at its printed size.
-full_width <- treatment == "permanent" && use_sample == "all"
-if (score_tag == "") {
-  fig <- plot_event_study(
-    sa$es$es,
-    x_lab = "Years since pedestrianization",
-    y_lab = "ATT on P(renovation permit)"
-  )
-  save_pdf(fig, fig_path,
-           width = if (full_width) text_width else 0.49 * text_width,
-           height = if (full_width) 3.2 else 2.4)
-}
+# The paper shows the full-sample run at full width and the use subsamples
+# half width, so each is drawn at its printed size.
+full_width <- use_sample == "all"
+fig <- plot_event_study(
+  sa$es$es,
+  x_lab = "Years since pedestrianization",
+  y_lab = "ATT on P(renovation permit)"
+)
+save_pdf(fig, fig_path,
+         width = if (full_width) text_width else 0.49 * text_width,
+         height = if (full_width) 3.2 else 2.4)
 
 saveRDS(list(matchit = m, balance = smd, sa = sa, sa_no_new_build = sa_no_new,
              summary = summary_tab,
-             sample = addr, matching = matching, score_tag = score_tag, score_bands = score_bands,
-             auc = auc_tab, seed2 = seed2),
+             sample = addr, score_bands = score_bands, auc_heldout = auc_heldout, seed2 = seed2),
         file.path(out_dir, paste0("04_matched_es_addresses", suffix, ".rds")))
 message("Saved ", file.path(out_dir, paste0("04_matched_es_addresses", suffix, ".rds")))

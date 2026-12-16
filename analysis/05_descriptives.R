@@ -15,7 +15,7 @@
 #            tables/tab_borough_coverage.tex, figures/fig_citywide_permits.pdf
 #
 # The matched sample is the one of analysis/04_matched_es_addresses.R
-# (permanent, all uses). This script reads its saved output and never redoes
+# (all uses), matched on the CNN location score. This script reads its saved output and never redoes
 # the matching.
 #
 # Run from the repository root, after 04_matched_es_addresses.R:
@@ -108,7 +108,7 @@ for (v in paste0("permits_", names(permit_types))) set(panel, which(is.na(panel[
 panel <- ms[, .(ID_ADRESSE, treat, weight, cohort, cohort_group)][panel, on = "ID_ADRESSE"]
 panel[, reno := as.integer(permits_transformation > 0)]
 stopifnot(nrow(panel) == nrow(ms) * length(years))
-# Same pre-period rates as the log of 04 (0.0319 treated, 0.0286 controls).
+# Same pre-period rates as the log of 04 (0.0361 treated, 0.0348 controls).
 print(panel[year %in% pre_years, .(pre_reno_rate = mean(reno)), by = treat])
 
 # ---- Table 1: permanent projects by cohort group -----------------------------
