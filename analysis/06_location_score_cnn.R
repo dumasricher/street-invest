@@ -10,8 +10,8 @@
 #   points, 2000-2003 permits by type, metro distance and 2006 census values:
 #   the 13 bands that are not use bands. The raster's five use bands
 #   (2000-2003 buildings by use, issue #7) are left out by default: the score
-#   trained with them failed the pre-registered rule (seed stability;
-#   analysis/spec-ledger.md, 2026-12-03) and was dropped.
+#   trained with them failed the pre-registered rule (seed stability; 2026-12-03)
+#   and was dropped.
 #   With the argument `use_bands`, the network trains on all 18 bands instead
 #   and every output takes the suffix _bands18 (the dropped score, kept to
 #   reproduce the 2026-12-03 decision; nothing downstream reads it).
@@ -23,7 +23,7 @@
 #   addresses within 50 m of a positive (the candidate-control definition of
 #   script 04). A seasonal model (35 positives) was tried and dropped: it
 #   failed all three pre-registered checks and was unstable across seeds
-#   (analysis/spec-ledger.md, 2026-12-02).
+#   (2026-12-02).
 #   Segments in between (the exclusion ring) are scored but never trained on.
 # - Network: three 3x3 convolutions (8, 16, 16 channels), each followed by
 #   ReLU and 2x2 max pooling, then dropout and one linear layer to a logit.

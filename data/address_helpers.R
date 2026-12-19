@@ -41,8 +41,7 @@ place_key <- function(x) gsub("[^a-z]", "", stri_trans_general(tolower(x), "Lati
 # One use per building, for the use bands of the location raster and the 50 m
 # use counts per address written with it. Needs data.table, stringi and sf.
 # Not building use (the address-level building_use of
-# data/clean_address_panel.R), which has its own labels and window; see
-# GLOSSARY.md.
+# data/clean_address_panel.R), which has its own labels and window.
 
 # The five uses in precedence order: a permit or building that could take
 # several uses takes the first. The one list of use names: the raster's use

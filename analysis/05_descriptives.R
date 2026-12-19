@@ -2,7 +2,7 @@
 # pedestrianization projects, the matched address sample and the permit
 # outcomes, before any regression.
 #
-# Exhibits (titles and notes live in LaTeX, see text/descriptives_preview.tex):
+# Exhibits (titles and notes live in LaTeX, see text/paper.tex):
 # - Table 1  tables/tab_projects.tex: permanent projects by cohort group
 # - Table 2  tables/tab_balance.tex: treated addresses vs matched and all
 #            candidate controls, with normalized differences

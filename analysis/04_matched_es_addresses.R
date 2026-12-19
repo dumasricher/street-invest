@@ -37,7 +37,7 @@
 #   on that logit. The run reports the held-out AUC of the location score for
 #   treated vs candidate-control addresses and how much the matched sample
 #   changes with the second-seed scores.
-# - Estimation as in 01_did_ring_permits.R: fixest::sunab with never-treated
+# - Estimation: fixest::sunab with never-treated
 #   matched controls, address and year FE, matching weights, cohort-size
 #   aggregation to event time, pointwise and sup-t bands. SEs and wild cluster
 #   restricted bootstrap p-values (Webb weights) by 1 km grid cell.

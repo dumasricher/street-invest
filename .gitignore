@@ -1,7 +1,30 @@
 .DS_Store
+Rplots.pdf
+.Rhistory
+.venv/
+
+# Built from data/raw/ by the scripts in data/ and analysis/
 data/processed/
 data/pedestrianization_manual_mappings.csv
-Rplots.pdf
 analysis/output/
-.github/
+
+# LaTeX build files (text/paper.pdf is tracked)
+text/*.aux
+text/*.bbl
+text/*.blg
+text/*-blx.bib
+text/*.fdb_latexmk
+text/*.fls
+text/*.log
+text/*.out
+text/*.run.xml
+text/*.synctex.gz
+text/*.dvi
+
+# Not part of the replication package: earlier drafts, dropped analyses,
+# notes, and local agent tooling
 archive/
+.github/
+.claude/
+CLAUDE.md
+docs/

@@ -1,10 +1,8 @@
-% The paper: final text, written from the outline in main.tex.
+% The paper.
 %
-% Same preamble, front matter, bibliography and exhibits as main.tex, so labels
-% (\cref{fig:...}, \cref{tab:...}) and citations work the same way. main.tex
-% stays the outline; write the prose here, one paragraph per outline \item.
-%   Exhibits: the tables and figures written by the R scripts (see main.tex);
-%   move each float to where it is first cited once the text exists.
+%   Exhibits: the tables in ../tables and figures in ../figures, written by the
+%   R scripts (see README.md at the repository root), placed ([H]) after the
+%   paragraph that discusses them; appendix exhibits stay in the appendix.
 %   References: refs.bib.
 % Compile from this folder: latexmk -pdf paper.tex
 
@@ -32,6 +30,10 @@
 \usepackage{threeparttable}
 \usepackage{xcolor}
 \usepackage{float}
+\usepackage{etoolbox}
+% [H] floats bypass setspace's single-spacing of floats; restore it.
+\AtBeginEnvironment{figure}{\singlespacing}
+\AtBeginEnvironment{table}{\singlespacing}
 \usepackage[font=small, labelfont=bf, labelsep=period]{caption}
 \usepackage{subcaption}
 
@@ -54,7 +56,9 @@
 % --- Front matter -----------------------------------------------------------
 \title{The Effect of Street Pedestrianization on Local Investment:\\
        Evidence from Montreal%
-  \thanks{Acknowledgements to come.}}
+  \thanks{The replication package, with the code and data used in this
+    paper, is available at
+    \url{https://github.com/dumasricher/street-invest}. Declaration of AI usage: Large language models (LLMs) were used in the preparation of this work in writing code, editing text, and generating figures and tables. The outputs were reviewed and edited for accuracy and clarity.}}
 \author{Alexandre Dumas-Richer\\
   \small University of British Columbia}
 \date{\today}
@@ -65,7 +69,17 @@
   \maketitle
   \thispagestyle{empty}
   \begin{abstract}
-    \noindent % Abstract, one paragraph, about 120 words.
+    \noindent Does permanently closing a street to cars change investment in
+    the buildings along it? We study 28 permanent pedestrianization projects
+    opened in Montreal between 2004 and 2017, using address-level building
+    permits. To address selection in the location of projects, we match
+    addresses near new pedestrian streets to control addresses with similar covariates on pre-treatment maps, using a location score
+    from a convolutional neural network, and then estimate a staggered event
+    study. Pedestrianization reduces the yearly probability of a renovation
+    permit by 2.7 percentage points over the first six years, about three
+    quarters of the pre-treatment rate, before the effect fades. At business
+    addresses, the decline is larger and persists, although it is imprecisely
+    estimated. 
 
     \medskip
     \noindent\textbf{Keywords:} pedestrianization, street design, local
@@ -77,78 +91,23 @@
 % ===========================================================================
 \section{Introduction}\label{sec:intro}
 
+Many cities have limited street access to motor vehicles and increased the space allocated to other modes of transport, mostly active transportation. The strongest form of such policies are the pedestrianization of streets, especially the permanent pedestrianization of streets. Cities' goals in implement such policies are often to improve local amenities. However, pedestrianization, by removing access to car, may also reduce accessibility to local businesses and residences. Therefore, there is a possible trade-off between the improvement of local amenities and the loss of car access. This can effect the investment decisions of agents in the neighborhood, particularly in the local real estate stock. This is of importance for municipalities looking to improve the physical quality of a neighborhood: if pedestrianization displaces local investment, it may have the opposite effect of the intended goal of improving local amenities.
+
+In this paper, we study the effect of permanent street pedestrianization on local investment, using the staggered rollout of 28 permanent pedestrianization projects in Montreal, Canada, between 2004 and 2017. We measure local investment with the building permits issued at addresses near the pedestrianized streets.
+
+Streets are not pedestrianized at random: pedestrianized streets are mostly in dense, central, transit-oriented and renter-heavy neighborhoods, whose characteristics may also affect investment. To address this selection, we match each treated address to control addresses in the same borough, on the same type of street and with the same permit history, whose surroundings look most like a pedestrianized street on pre-treatment maps, using a location score from a convolutional neural network \citep{pollmann_causal_2026}. We then estimate a staggered event study with the matched addresses as the comparison group.
+
+We find that pedestrianization temporarily decreases the yearly probability of a renovation permit by 2.7 percentage points over the first six years after treatment, a statistically significant decline of about three quarters of the 3.6\% pre-treatment rate. The decline fades in the full sample but lasts at business addresses, which see an average decrease of 6.2 percentage points against a pre-treatment rate of 11.7\%, although this estimate is imprecise. Residential results are inconclusive because of their pre-trends.
+
+This paper contributes to the small literature on the economic effects of street pedestrianization. \citet{abbiasov_pedestrianization_nodate} find that temporary pedestrianization in New York City increases foot traffic at nearby businesses by 9\% on average; to our knowledge, no study has looked at the effect of permanent pedestrianization on local investment. It also relates to the literature on amenities and local investment: \citet{helms_understanding_2003} finds that amenities raise housing investment in Chicago, and \citet{rossi-hansberg_housing_2010} find that urban revitalization programs in Richmond, Virginia, have positive housing externalities that translate into property value gains.
 
 % ===========================================================================
 \section{Background}\label{sec:background}
-The City of Montreal has implemented a number of street pedestrianization projects over the past two decades. Pedestrianization closes a street block or segment to motor vehicles and converts the public way into a pedestrian-only space, or a space shared with non-motorized traffic (bicycles, scooters, etc.). These projects usually have the stated goal of improving local amenities in the neighborhood, and they often add other amenities such as benches, trees and public art \citep{montreal_rues_pietonnes}. In Montreal, the boroughs, through their local municipal councils, are responsible for local street planning and urbanism, while the City is responsible for main streets and general urban planning. The decision to pedestrianize a street segment is made by the City and the borough together. Sites are not chosen at random. A project typically follows a request from a merchants' association, an initiative of the borough, or the scheduled reconstruction of the street, so pedestrianized streets may differ from other streets in ways that also affect investment. \Cref{sec:strategy} discusses how the empirical design handles this selection. Projects can be temporary or permanent \citep{montreal_rues_pietonnes}. Temporary projects are usually seasonal, mostly during the summer months. Permanent projects are year-round and are either implemented directly or first piloted as temporary projects. For this study, we focus on permanent and pilot-to-permanent projects, as they permanently shape the local urban environment.
+Pedestrianization closes a street segment to motor vehicles and converts it into a space for pedestrians, sometimes shared with bicycles, often with new amenities such as benches, trees and public art \citep{montreal_rues_pietonnes}. In Montreal, the City and the borough decide together to pedestrianize a street, typically following a request from a merchants' association, a borough initiative, or a scheduled street reconstruction. Projects are either temporary, usually for the summer, or permanent, implemented directly or after temporary pilots. We focus on permanent and pilot-to-permanent projects, which permanently reshape the street.
 
-Figure \ref{fig:map-projects} shows the location of the permanent pedestrianization projects in Montreal, by cohort group of implementation year. Table \ref{tab:projects} summarizes the number of projects and segments by cohort group. Projects are concentrated in the central boroughs of Montreal, notably the Plateau-Mont-Royal, Ville-Marie (Downtown) and Rosemont-La-Petite-Patrie. The City's 2017 catalog lists 43 permanent projects covering 77 street segments, about 6~km of street in total. Most of the projects in our estimation cohorts were implemented after 2010 (24 of 28). We exclude two groups of projects from the analysis: the 4 projects pedestrianized before 2000, and the 11 projects (18 segments) whose implementation year is unknown.
+\Cref{fig:map-projects} and \cref{tab:projects} show the permanent projects by cohort group. The City's 2017 catalog lists 43 permanent projects covering 77 street segments, about 6~km of street, concentrated in central boroughs such as the Plateau-Mont-Royal and Ville-Marie (Downtown). Most projects in our estimation cohorts opened after 2010 (24 of 28). We exclude the 4 projects pedestrianized before 2000 and the 11 projects (18 segments) whose implementation year is unknown.
 
-Building permits are the main outcome of interest in this study, particularly renovation permits. Any physical change to a building requires a permit from the local borough: a construction permit for a new building, a transformation (renovation) permit for work on an existing one, or a demolition permit. In practice, transformation permits cover work such as façade repairs, interior renovations, changes of use and changes in the number of units. We focus on renovation permits because new construction and demolition are rare in our sample (\cref{tab:permit-outcomes}). Many of the neighborhoods near pedestrian streets are old and heritage-protected, which makes both demolition and new construction difficult. Building permits let us measure local investment decisions. They do not, however, capture the intensity of investment, so they are only a measure of the extensive margin. Some work may also be done without a permit. We assume that such work is small and not systematically related to pedestrianization.
-
-Theoretically, pedestrianization can affect local investment through several channels. An owner renovates when the expected gain in rent or property value exceeds the cost of the work. First, pedestrianization can improve local amenities and increase foot traffic, raising demand for local businesses and residential properties and so the gain from renovating. Second, it reduces vehicle access, which can lower that demand and the gain from renovating. Third, the construction works that implement the project disrupt the street, which can delay investment while they last. Fourth, owners may anticipate the project and renovate before or during the pilot, which shifts investment earlier in time rather than changing its level. These channels predict different responses at business and residential addresses: lost car access should weigh mostly on businesses, which depend on customers reaching the street, while the gain in amenity may matter more to residents. The net effect of pedestrianization on local investment is thus theoretically ambiguous.
-
-
-
-% ===========================================================================
-\section{Data}\label{sec:data}
-We use City of Montreal open data on pedestrianization projects, street segments, address points and building permits, together with the 2006 Census. Pedestrianization projects are listed in the City's 2017 catalog of pedestrian streets \citep{montreal_pietonnisation_2017}, which gives for each project the treated street (between two intersections), the year of implementation, whether the project was temporary or permanent, and whether it was implemented in a pilot or permanent phase. It is important to note that the implementation year is the first year the street was closed to traffic, pilot season included. For temporary-to-permanent projects, the permanent phase, and any construction works it involves, can come one or more years later; in the 2017 catalog, some permanent phases are still planned for 2018. The City's geobase \citep{montreal_geobase} assigns a unique identifier and coordinates to each street segment, the portion of a street between two intersections. We match the catalog's treated streets to the geobase segments using the street name and the coordinates of the intersections, which identifies the exact segments that were pedestrianized. The geobase address points \citep{montreal_adresses_ponctuelles} do the same for each civic address in the city; we link them to the street segments by street name and civic number, which identifies the addresses on or near the pedestrianized segments. The City's open-data permit file \citep{montreal_permis_construction} lists all building permits issued in Montreal since 1990; \cref{fig:citywide-permits} shows city-wide permit issuance from 1990 to 2025. Each permit has a unique identifier, a type (new construction, transformation, demolition, or certificate of authorization), a year of issue, and the address of the building. Finally, we measure neighborhood characteristics with 2006 Census data at the dissemination area (DA) level \citep{statcan_census_2006}, for geographically precise (i.e., neighborhood level) measures of demographics. From these sources, we construct a panel of addresses, near and far from pedestrianized streets, with the building permits issued at each address in each year.
-
-Permits are matched to address points by civic number and street name, and to street segments by address or, failing that, by the named street near the permit's location, the address gap, or the nearest segment. Appendix table \ref{tab:match-rates} summarizes this matching process. The vast majority of permits are matched to their address point (97.4\% of the permits issued in 2000--2017), and the median distance between a permit's location and its matched address point is very small (6~meters). We can also observe that most permits are renovation permits (60\%). We construct the outcome of interest as a binary indicator for whether an address received at least one renovation (transformation) permit in a given year. This is because permits are rare at the address level, and we want to capture the extensive margin of investment.
-
-We use a sample of address-year observations from 2000 to 2017 within the municipal borders of the City of Montreal. We define treated addresses as those within 50 meters of a permanent pedestrianized street segment from 2004 to 2017. Treated addresses are divided into cohorts based on the first year that any permanent pedestrianized segment within 50 meters was pedestrianized, pilot year included; appendix table \ref{tab:project-list} lists all permanent projects and their cohorts. Candidate control addresses are those that are not within 200 meters of any pedestrianization project, permanent or seasonal, so as to avoid spillovers from the treatment. Control addresses outside the treated boroughs are also excluded to avoid confounding factors from borough-level trends. Boroughs with no coverage of permits in 2000 are also excluded from the sample. Table \ref{tab:coverage} lists the first year of permit coverage by borough. Most boroughs are covered from 2000, but some enter the permit file later. The final sample includes 686 treated addresses and 2,042 matched control addresses (see Section \ref{sec:strategy} for the matching strategy), for a total of 49,104 address-year observations from 2000 to 2017.
-
-In addition to the address-year panel, we construct a set of covariates for matching treated addresses to control addresses and for checking balance between them. Matching is exact on the borough, the road type, the address's renovation permit indicator in each year 2000--2003, and its number of 2000--2003 years with any permit; within these cells, addresses are matched on a location score (Section \ref{sec:strategy}). The other covariates are used to check balance, not for matching: the distance to the nearest metro station, intersection density (number of intersections per square kilometer), 2006 census population density, renter share, income and car-free commuting share, and building use within 50 meters of the address from pre-2004 permits (not every address has a permit history within the sample). It is important to note that the road class and address points (a 2020 snapshot) are taken from post-treatment geobase data, which may differ from the pre-treatment street characteristics. However, we assume that these characteristics are relatively stable over time and can be used for matching purposes.
-
-Table \ref{tab:permit-outcomes} presents summary statistics of the building permits in the matched address sample from 2000 to 2017. The table shows that permits are a rare event in the sample: only 5.5\% of address-years have at least one renovation permit. Renovation permits are the most common type of permit. Over the 2000--2017 period, 47.8\% of addresses received at least one renovation permit, and 55.5\% received at least one permit of any type. Addresses also rarely receive several permits in the same year: in 99\% of address-years, an address receives at most 2 permits.
-
-% ===========================================================================
-\section{Empirical strategy}\label{sec:strategy}
-
-Treated addresses differ markedly from other addresses in their boroughs. \Cref{tab:balance} compares treated addresses with all candidate controls, the addresses in boroughs with treated addresses and more than 200~m from any pedestrianization project. Treated addresses are closer to metro stations, in denser neighborhoods, in areas with more renters and lower incomes, and in areas with higher shares of car-free commuters, with normalized differences between 0.67 and 1.01 in absolute value. Thus, street pedestrianization is not randomly assigned, and most likely depends on local characteristics that also affect investment. To address this selection, we use a matching approach to construct a control group of addresses that are similar to the treated addresses. We first build a location score with a convolutional neural network (CNN), following \citet{pollmann_causal_2026}. The CNN scores each street segment from the 1~km by 1~km pre-treatment map centred on it, with 13 layers: road length by road group, address points, permits issued in 2000--2003 by type, distance to the metro, and 2006 census values. It is trained to tell the 77 permanent pedestrianized segments from candidate control segments, and each address takes the score of its segment. Location scores thus reflect how closely an address's surroundings resemble those of pedestrianized streets, similar to a propensity score. The model is cross-fitted over five folds of 1~km grid cells: each segment's score comes from the model trained on the other four folds, so no segment is scored by a model that was trained on it. On held-out folds, the score separates treated from candidate control addresses with an AUC of 0.666. \Cref{fig:location-score} shows the distribution of the logit location score for treated and candidate control addresses. Treated addresses have higher location scores on average, but there is substantial overlap with the candidate controls, which allows for matching. We match each treated address to three control addresses by nearest neighbor on the logit location score, without replacement and within a caliper of 0.2 standard deviations of the logit score. Matching is exact on borough, road group, the renovation permit indicator in each year 2000--2003, and the number of 2000--2003 years with any permit. This matches 686 of the 717 treated addresses to 2,042 control addresses; the 31 unmatched treated addresses have no control in their exact-matching cell within the caliper.
-
-In addition to matching, we use a staggered event-study design to estimate the effect of pedestrianization on local investment. This specification rests on the assumption that, conditional on the matching covariates, treated and control addresses would have followed parallel trends in the absence of treatment. \Cref{fig:renovation-index} shows renovation permit rates for treated and matched control addresses, by cohort group. Since pre-treatment permits are used for matching, the two groups have identical rates in 2000--2003 by construction. For later cohorts, the pre-treatment years after 2003 are not matched on, and the two groups' rates remain broadly similar, although the series for the 2014--2017 cohorts are noisy; we test for pre-trends formally in \cref{sec:results}. \Cref{fig:map-zones} shows the spatial distribution of treated and matched control addresses. The treated addresses are concentrated around the pedestrianized segments, while the matched controls are more dispersed but still within the same boroughs.
-
-The estimand of interest is the average treatment effect on the treated (ATT) of pedestrianization on the probability that an address receives a renovation permit in a year. With staggered treatment timing and effects that may vary across cohorts and over time, a conventional two-way fixed effects event study can put negative weights on some cohort-specific effects and mix effects from other event times into each coefficient \citep{goodman-bacon_difference_2021, dechaisemartin_two-way_2020, sun_estimating_2021}. We therefore use the interaction-weighted estimator of \citet{sun_estimating_2021}, with the matched never-treated addresses as the comparison group. For address $i$ in year $t$, we estimate
-\begin{equation}\label{eq:sunab}
-  Y_{it} = \alpha_i + \lambda_t
-  + \sum_{g} \sum_{e \neq -1} \delta_{g,e}\, \mathbbm{1}\{G_i = g\}\, \mathbbm{1}\{t - g = e\}
-  + \varepsilon_{it},
-\end{equation}
-where $Y_{it}$ equals one if the address receives at least one renovation permit in year $t$, $\alpha_i$ and $\lambda_t$ are address and year fixed effects, $G_i$ is the cohort of a treated address, and $e = t - G_i$ is event time. Address fixed effects absorb the cohort and all time-invariant address characteristics, and year fixed effects absorb shocks common to all addresses. The coefficients $\delta_{g,e}$ are cohort-specific effects at each event time, relative to the year before treatment ($e = -1$); every cohort and event-time cell has its own coefficient, with no binning. Matched control addresses are never treated, so they enter only through the fixed effects. The regression is weighted by the matching weights. The event-study coefficients average the cohort-specific effects, weighting each cohort by its share of the treated addresses observed at that event time:
-\begin{equation}\label{eq:iw}
-  \beta_e = \sum_{g} \omega_{g,e}\, \delta_{g,e},
-  \qquad
-  \omega_{g,e} = \frac{N_{g,e}}{\sum_{g'} N_{g',e}},
-\end{equation}
-where $N_{g,e}$ is the number of treated addresses in cohort $g$ observed at event time $e$. We report $\beta_e$ for $e = -6, \dots, 8$ and summarize the effect by the average ATT over the first six years of treatment, $\overline{\mathrm{ATT}} = \frac{1}{6} \sum_{e=0}^{5} \beta_e$.
-
-Standard errors are clustered by 1~km grid cell to allow for spatial correlation in the errors. The standard errors of $\beta_e$ and $\overline{\mathrm{ATT}}$ follow from the clustered covariance matrix of the $\delta_{g,e}$ and the weights in \cref{eq:iw}. The matched sample spans 104 grid cells, but only 21 of them hold treated addresses, and cluster-robust inference can be unreliable with so few treated clusters. We therefore also report p-values from a wild cluster restricted bootstrap with Webb weights and 9,999 draws, clustered by the same grid cells, for the average ATT and for the joint test that the pre-treatment coefficients ($e = -6, \dots, -2$) are zero. Event-study figures also show sup-t uniform confidence bands, which cover all the event-time coefficients jointly with 95\% probability.
-
-For this estimation strategy to identify the ATT, we rely on the assumption that, conditional on the matching covariates, treated and control addresses would have followed parallel trends in the absence of treatment. We also assume that pedestrianization does not affect addresses more than 200~m from any project, where all controls lie; spillovers onto addresses between 50 and 200~m are allowed, since those addresses are excluded from the sample. We also assume no anticipation before the cohort year. Because the cohort year includes the pilot season, renovations made during a pilot count as treatment effects rather than anticipation. Two further threats concern the sample. First, address points are a 2020 snapshot, so some addresses may not have existed in 2000; we re-estimate the model without addresses whose first permit in 2000--2017 is for new construction, which leaves 642 treated addresses. Second, the 2015--2017 cohorts are observed for at most three years from treatment ($e = 0$ to $2$), so the coefficients at later event times rest on the earlier cohorts. We discuss these threats and the robustness checks in \cref{sec:results}.
-
-
-% ===========================================================================
-\section{Results}\label{sec:results}
-
-
-% ===========================================================================
-\section{Conclusion}\label{sec:conclusion}
-
-
-% ===========================================================================
-\clearpage
-\printbibliography
-
-% ===========================================================================
-% Exhibits. Kept at the end for now, for quick reference while writing; move
-% each one to where it is first cited once the text exists.
-% ===========================================================================
-\clearpage
-\section*{Tables and figures}
-\addcontentsline{toc}{section}{Tables and figures}
-
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \caption{Permanent pedestrianization projects in Montreal}
   \label{fig:map-projects}
@@ -164,7 +123,7 @@ For this estimation strategy to identify the ATT, we rely on the assumption that
   projects are not shown.}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \caption{Permanent pedestrianization projects by cohort group}
   \label{tab:projects}
@@ -180,7 +139,43 @@ For this estimation strategy to identify the ATT, we rely on the assumption that
   treated addresses of \cref{tab:balance}.}
 \end{table}
 
-\begin{table}[H]
+Any physical change to a building requires a permit from the borough. Our outcome is the transformation (renovation) permit, which covers work such as façade repairs, interior renovations, changes of use and changes in the number of units. New construction and demolition are rare in our sample (\cref{tab:permit-outcomes}), as many neighborhoods near pedestrian streets are old and heritage-protected.
+
+Pedestrianization can affect investment through several channels. An owner renovates when the expected gain in rent or property value exceeds the cost of the work. Better amenities and more foot traffic raise demand for the space and so the gain from renovating, while lost vehicle access lowers it. Construction works can delay renovations while they last, and owners who anticipate the project may renovate earlier. Lost car access should weigh mostly on businesses, which depend on customers reaching the street. The net effect is thus theoretically ambiguous, and may differ between business and residential addresses.
+
+
+
+% ===========================================================================
+\section{Data}\label{sec:data}
+We combine City of Montreal open data with the 2006 Census. The City's 2017 catalog of pedestrian streets \citep{montreal_pietonnisation_2017} gives each project's street, between two intersections, its implementation year and its phase (pilot or permanent). The implementation year is the first year the street was closed to traffic, pilot season included; for pilot-to-permanent projects, the permanent phase and its construction works can come one or more years later. We match the catalog's streets to the segments of the City's geobase \citep{montreal_geobase} by street name and intersection coordinates, and link the geobase address points \citep{montreal_adresses_ponctuelles} to segments by street name and civic number. The open-data permit file \citep{montreal_permis_construction} lists every building permit issued since 1990 with its type, year and address (\cref{fig:citywide-permits}). Neighborhood characteristics come from the 2006 Census at the dissemination area level \citep{statcan_census_2006}.
+
+Permits are matched to address points by civic number and street name (\cref{tab:match-rates}): 97.4\% of the permits issued in 2000--2017 are matched, with a median distance of 6~m between a permit's location and its address point. Since permits are rare at the address level, our outcome is a binary indicator for whether an address receives at least one renovation permit in a year. This extensive-margin measure does not capture the amount spent, and we assume that work done without a permit is small and unrelated to pedestrianization.
+
+The sample covers address-years from 2000 to 2017 in the City of Montreal. Treated addresses are within 50~m of a permanent pedestrianized segment opened between 2004 and 2017; their cohort is the first year any such segment was pedestrianized, pilot year included (\cref{tab:project-list}). Candidate controls are more than 200~m from any pedestrianization project, permanent or seasonal, to avoid spillovers, and lie in boroughs with treated addresses, to avoid borough-level confounders. We exclude boroughs whose permits are not covered in 2000 (\cref{tab:coverage}). The final sample has 686 treated and 2,042 matched control addresses, or 49,104 address-years.
+
+To check balance, we use the distance to the nearest metro station, intersection density, 2006 census population density, renter share, income and car-free commuting share, and building use within 50~m of the address from pre-2004 permits.
+
+Renovation permits are rare (\cref{tab:permit-outcomes}): only 5.5\% of address-years have at least one, although 47.8\% of addresses receive one over 2000--2017.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Building permits in the matched address sample, 2000--2017}
+  \label{tab:permit-outcomes}
+  \small
+  \input{\tabpath/tab_permit_outcomes.tex}
+  \exhibitnotes{49,104 address-years: the 686 treated and 2,042 matched
+  control addresses, 2000--2017, unweighted. Renovation permits are
+  transformation permits (type TR), the headline outcome. ``Share of
+  addresses ever $>0$'' is the share of addresses with at least one such
+  permit over 2000--2017.}
+\end{table}
+
+% ===========================================================================
+\section{Empirical strategy}\label{sec:strategy}
+
+Treated addresses differ markedly from other addresses in their boroughs (\cref{tab:balance}): they are closer to metro stations, in denser neighborhoods with more renters, lower incomes and more car-free commuters, with normalized differences between 0.67 and 1.01 in absolute value. To build comparable controls, we first estimate a location score with a convolutional neural network (CNN), following \citet{pollmann_causal_2026}. The CNN scores each street segment from the 1~km by 1~km pre-treatment map centred on it, with 13 layers covering the road network, address points, 2000--2003 permits by type, distance to the metro and 2006 census values, and is trained to tell the 77 permanent pedestrianized segments from candidate control segments. Each address takes the score of its segment, which, like a propensity score, measures how closely its surroundings resemble those of pedestrianized streets. The model is cross-fitted over five folds of 1~km grid cells, so no segment is scored by a model trained on it; on held-out folds, the score has an AUC of 0.666. Treated addresses have higher scores, but their overlap with candidate controls is substantial (\cref{fig:location-score}). We match each treated address to three controls by nearest neighbor on the logit score, without replacement and within a caliper of 0.2 standard deviations, and exactly on borough, road group, the renovation permit indicator in each year 2000--2003 and the number of 2000--2003 years with any permit. This matches 686 of the 717 treated addresses; the other 31 have no control within the caliper in their exact-matching cell.
+
+\begin{table}[!htbp]
   \centering
   \caption{Treated addresses, matched controls and all candidate controls}
   \label{tab:balance}
@@ -201,7 +196,16 @@ For this estimation strategy to identify the ATT, we rely on the assumption that
   segment; census variables are from the 2006 dissemination area.}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
+  \centering
+  \caption{Location-score density, treated and candidate controls}
+  \label{fig:location-score}
+  \includegraphics[width=\linewidth]{location_score_density.pdf}
+\end{figure}
+
+\Cref{fig:renovation-index} shows renovation permit rates for treated and matched control addresses by cohort group. Rates are identical in 2000--2003 by construction and remain broadly similar in later pre-treatment years, although the series for the 2014--2017 cohorts are noisy. \Cref{fig:map-zones} maps the treated and matched control addresses.
+
+\begin{figure}[!htbp]
   \centering
   \caption{Renovation permits at treated and matched control addresses, by cohort group}
   \label{fig:renovation-index}
@@ -215,7 +219,7 @@ For this estimation strategy to identify the ATT, we rely on the assumption that
   is 0.036 in both groups).}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \caption{Treatment zones and the location of matched controls}
   \label{fig:map-zones}
@@ -230,57 +234,88 @@ For this estimation strategy to identify the ATT, we rely on the assumption that
   window. Metro tracks are dashed.}
 \end{figure}
 
-\begin{table}[H]
-  \centering
-  \caption{Building permits in the matched address sample, 2000--2017}
-  \label{tab:permit-outcomes}
-  \small
-  \input{\tabpath/tab_permit_outcomes.tex}
-  \exhibitnotes{49,104 address-years: the 686 treated and 2,042 matched
-  control addresses, 2000--2017, unweighted. Renovation permits are
-  transformation permits (type TR), the headline outcome. ``Share of
-  addresses ever $>0$'' is the share of addresses with at least one such
-  permit over 2000--2017.}
-\end{table}
+The estimand is the average treatment effect on the treated (ATT) on the yearly probability of a renovation permit. With staggered timing and effects that vary across cohorts and over time, a two-way fixed effects event study can put negative weights on some cohort-specific effects \citep{goodman-bacon_difference_2021, dechaisemartin_two-way_2020, sun_estimating_2021}. We therefore use the interaction-weighted estimator of \citet{sun_estimating_2021}, with the matched never-treated addresses as the comparison group. For address $i$ in year $t$, we estimate
+\begin{equation}\label{eq:sunab}
+  Y_{it} = \alpha_i + \lambda_t
+  + \sum_{g} \sum_{e \neq -1} \delta_{g,e}\, \mathbbm{1}\{G_i = g\}\, \mathbbm{1}\{t - g = e\}
+  + \varepsilon_{it},
+\end{equation}
+where $Y_{it}$ equals one if address $i$ receives at least one renovation permit in year $t$, $\alpha_i$ and $\lambda_t$ are address and year fixed effects, $G_i$ is the cohort of a treated address, and $e = t - G_i$ is event time. The coefficients $\delta_{g,e}$ are cohort-specific effects relative to the year before treatment ($e = -1$). Matched controls are never treated and enter only through the fixed effects, and the regression is weighted by the matching weights. The event-study coefficients average the cohort-specific effects, weighting each cohort by its share of the treated addresses observed at that event time:
+\begin{equation}\label{eq:iw}
+  \beta_e = \sum_{g} \omega_{g,e}\, \delta_{g,e},
+  \qquad
+  \omega_{g,e} = \frac{N_{g,e}}{\sum_{g'} N_{g',e}},
+\end{equation}
+where $N_{g,e}$ is the number of treated addresses in cohort $g$ observed at event time $e$. We report $\beta_e$ for $e = -6, \dots, 8$ and summarize the effect by the average ATT over the first six years of treatment, $\overline{\mathrm{ATT}} = \frac{1}{6} \sum_{e=0}^{5} \beta_e$.
 
-% --- Working results figures (captions to be written) ----------------------
-\clearpage
-\subsection*{Working results figures}
+Standard errors are clustered by 1~km grid cell. Only 21 of the 104 grid cells in the matched sample hold treated addresses, and cluster-robust inference can be unreliable with so few treated clusters. We therefore also report wild cluster restricted bootstrap p-values (Webb weights, 9,999 draws) for the average ATT and for the joint test that the pre-treatment coefficients ($e = -6, \dots, -2$) are zero. Event-study figures also show 95\% uniform confidence bands, which cover all event-time coefficients jointly.
 
-\begin{figure}[H]
+Identification rests on three assumptions: conditional on the matching covariates, treated and control addresses would have followed parallel trends without treatment; pedestrianization does not affect addresses more than 200~m from any project, where all controls lie; and there is no anticipation before the cohort year. Because the cohort year includes the pilot season, renovations during a pilot count as treatment effects. Two further threats concern the sample. Address points and the road class used for matching come from a 2020 snapshot, so some addresses may not have existed in 2000. And the 2015--2017 cohorts are observed only up to $e = 2$, so later event times rest on the earlier cohorts.
+
+
+% ===========================================================================
+\section{Results}\label{sec:results}
+
+Pedestrianization temporarily decreases the probability of a renovation permit at treated addresses from the second to the sixth year after treatment (\cref{fig:es-renovation}). The effect is economically large: about 3 percentage points in the second year, and 2.7 percentage points on average over the first six years (wild cluster bootstrap $p = 0.034$). Relative to the 3.6\% annual renovation rate of treated addresses in 2000--2003, this is a decline of about three quarters, or about 0.16 fewer renovation permits per address over six years.
+
+\begin{figure}[!htbp]
   \centering
   \caption{Event study: renovation permits at treated addresses}
   \label{fig:es-renovation}
   \includegraphics[width=\linewidth]{es_addresses_renovation.pdf}
+  \exhibitnotes{Sun--Abraham estimates of the effect on the probability of a
+  renovation permit, relative to $e = -1$. 686 treated and 2,042 matched
+  control addresses. Thick bars: 95\% pointwise intervals; thin bars: 95\%
+  uniform bands. Standard errors clustered by 1 km grid cell. Average ATT
+  over $e = 0, \dots, 5$: $-0.027$ (SE 0.007; wild cluster bootstrap
+  $p = 0.034$). See \cref{sec:strategy} for the methodology.}
 \end{figure}
 
-\begin{figure}[H]
+Pre-treatment coefficients are small but negative from the fifth to the second year before treatment, and the coefficient for the third year ($-0.016$) is statistically significant. The joint test that all pre-treatment coefficients are zero rejects with clustered standard errors ($p = 0.029$) but not with the wild cluster bootstrap ($p = 0.300$). Since the coefficients are relative to the year before treatment, the renovation rate of treated addresses was rising relative to that of controls before treatment. If this upward drift had continued, the event study would understate the decline, so our estimates are conservative.
+
+\Cref{fig:es-renovation-type} shows the event studies by building use. The business event study is the more conclusive of the two, as its pre-treatment coefficients are mostly parallel, apart from an uptick in the second year before treatment. Business addresses show a clear negative trend after treatment, with a few statistically significant coefficients, and an average ATT of $-6.2$ percentage points over the first six years, about half their 11.7\% pre-treatment rate, although it is not statistically significant (wild cluster bootstrap $p = 0.175$). Residential results are inconclusive. The average ATT is similar, but clearly negative pre-treatment coefficients make the parallel trends assumption implausible for this subsample.
+
+\begin{figure}[!htbp]
   \centering
   \caption{Event study: renovation permits, business and residential addresses}
   \label{fig:es-renovation-type}
   \begin{subfigure}{0.49\linewidth}
     \includegraphics[width=\linewidth]{es_addresses_renovation_business.pdf}
-    \caption{Business addresses}
+    \caption[Business addresses]{Business addresses\\
+      {\footnotesize Average ATT: $-0.062$ (SE 0.044; bootstrap $p = 0.175$)}}
   \end{subfigure}\hfill
   \begin{subfigure}{0.49\linewidth}
     \includegraphics[width=\linewidth]{es_addresses_renovation_residential.pdf}
-    \caption{Residential addresses}
+    \caption[Residential addresses]{Residential addresses\\
+      {\footnotesize Average ATT: $-0.063$ (SE 0.020; bootstrap $p = 0.275$)}}
   \end{subfigure}
+  \exhibitnotes{As in \cref{fig:es-renovation}, with treated and controls
+  restricted by building use (from pre-2004 permits) before matching.
+  (a) 80 treated, 221 controls; (b) 121 treated, 359 controls. Each
+  panel's average ATT is over $e = 0, \dots, 5$, with the $p$-value from the
+  wild cluster restricted bootstrap. See \cref{sec:strategy} for the
+  methodology.}
 \end{figure}
 
-\begin{figure}[H]
-  \centering
-  \caption{Location-score density, treated and candidate controls}
-  \label{fig:location-score}
-  \includegraphics[width=\linewidth]{location_score_density.pdf}
-\end{figure}
+The channels in \cref{sec:background} offer a simple reading of the business results. Construction works and pilot uncertainty should only delay renovations, so a decline driven by them should fade once the project is permanent. The business decline instead persists through the later event times, which is more consistent with a lasting fall in the gain from renovating, for instance if the loss of car access outweighs the gain in foot traffic. Owners may also delay renovations for several years until they observe how pedestrianization affects their business. These estimates are imprecise, however, and businesses may also invest in the street itself, for example in terraces, which require a permit to occupy the public domain rather than a building permit.
+
+% ===========================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+This paper studies the effect of permanent street pedestrianization on local investment in Montreal. Renovation permits at addresses near new pedestrian streets fall by 2.7 percentage points a year over the first six years, about three quarters of the pre-treatment rate, before the effect fades; at business addresses, the decline is larger and persists, although it is imprecisely estimated.
+
+These results have limits. With 686 treated addresses in 21 treated clusters, the estimates are imprecise, and the outcome captures whether owners invest, not how much, nor investment in the street itself, such as terraces. Still, cities that pedestrianize streets to revitalize them should weigh the possible loss of private investment, especially by businesses, against the intended gains. A longer panel and outcomes such as rents and business turnover could clarify the mechanisms and long-run effects.
+
+% ===========================================================================
+\clearpage
+\printbibliography
 
 % ===========================================================================
 \clearpage
 \appendix
 \section{Additional exhibits}\label{app:exhibits}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \caption{Building permits issued in Montreal, 1990--2025}
   \label{fig:citywide-permits}
@@ -290,7 +325,7 @@ For this estimation strategy to identify the ATT, we rely on the assumption that
   Boroughs enter the file in different years (\cref{tab:coverage}).}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \caption{Permit matching to street segments and address points, 2000--2017}
   \label{tab:match-rates}
@@ -304,7 +339,7 @@ For this estimation strategy to identify the ATT, we rely on the assumption that
   address point.}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \caption{First year of permit coverage by borough}
   \label{tab:coverage}

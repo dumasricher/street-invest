@@ -283,7 +283,7 @@ of every address point to `address_use_counts_50m.csv`; the classifier is in
 The use bands are part of the raster, but the live location score does not
 use them: `analysis/06_location_score_cnn.R` trains on the 13 other bands by
 default, since the score trained on all 18 failed the pre-registered rule
-(`analysis/spec-ledger.md`, 2026-12-03); its `use_bands` argument trains on
+(2026-12-03); its `use_bands` argument trains on
 all 18.
 
 All bands describe the city before the first treatment cohort (2004), except
