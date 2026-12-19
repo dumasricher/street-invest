@@ -1,27 +1,328 @@
+% refs.bib -- references for main.tex (biblatex + biber, style=authoryear).
+%
+% Sections:
+%   1. Cited in main.tex now
+%   2. Named in the outline as literature to cite
+%   3. Methods: staggered DiD and inference with few clusters
+%   4. Data sources
+%   5. Software
+%
+% Keys of the form author_shorttitle_year. The two keys already cited in
+% main.tex (abbiasov_pedestrianization_nodate, pollmann_causal_2026) are kept
+% unchanged so existing \citep calls still resolve.
 
-@article{abbiasov_pedestrianization_nodate,
-	title = {Pedestrianization and Business Visits: Evidence from {NYC} Open Streets},
-	abstract = {There are significant debates in urban planning on the use of road space in cities. Should (some) streets be pedestrianized? Critics suggest closing streets to vehicles can harm local businesses by reducing access. The effect of pedestrianization on business visits has been difficult to assess due to the lack of an appropriate experiment and lack of systematic data on foot traffic. We examine a unique recent experiment, New York City’s Open Streets program, which closed hundreds of street segments to cars, and utilize new anonymized cellphone geodata to measure visits to businesses. Using a spatial difference-in-difference design in which sites for counterfactual candidates for treatment are selected using convolutional neural networks, we find that an opening of an open street results in a 9\% higher number of visits to businesses located on that street, contradicting critics’ predictions. We find a more pronounced 12\% increase in visits in neighborhoods with a low share of the workplace population. Analysis by industry reveals that restaurants, bars and amusement \& recreation establishments are the most likely to benefit from the program. We also find evidence of positive spillover effects to neighboring streets.},
-	author = {Abbiasov, Timur and Bamford, Iain and Warnes, Pablo},
-	langid = {english},
-	file = {PDF:/Users/alexandredumas-richer/Zotero/storage/PXH9DS6L/Abbiasov et al. - Pedestrianization and Business Visits Evidence from NYC Open Streets.pdf:application/pdf},
-	date = {forthcoming}
+% ===========================================================================
+% 1. Cited in main.tex now
+% ===========================================================================
+
+@unpublished{abbiasov_pedestrianization_nodate,
+  author      = {Abbiasov, Timur and Bamford, Iain and Warnes, Pablo},
+  title       = {Pedestrianization and Business Visits: Evidence from {NYC} Open Streets},
+  type        = {Working paper},
+  date        = {2024},
+  url         = {https://pewarnes.github.io/files/ABW_open_streets_2024.pdf},
+  urldate     = {2026-12-16},
+  langid      = {english},
 }
 
 @article{pollmann_causal_2026,
-	title = {Causal Inference for Spatial Treatments},
-	volume = {94},
-	issn = {1468-0262},
-	url = {https://onlinelibrary.wiley.com/doi/abs/10.3982/ECTA21571},
-	doi = {10.3982/ECTA21571},
-	abstract = {Many events and policies (treatments) occur at specific spatial locations, with researchers interested in their effects on nearby units. I approach the spatial treatment setting from an experimental perspective: What ideal experiment would we design to estimate the causal effects of spatial treatments? This perspective motivates a comparison between units near realized treatment locations and units near counterfactual (unrealized) candidate locations, which differs from current empirical practice. I derive design-based standard errors that are straightforward to compute. For observational data, I propose machine learning methods to find counterfactual candidate locations when observable characteristics, rather than potential outcomes, determine treatment probabilities. To accommodate methods for high-dimensional data in the theory, I extend a double machine learning result to the design-based framework with spatial correlations. I apply the proposed methods to study the causal effects of grocery stores on foot traffic to nearby businesses during {COVID}-19 shelter-in-place policies, finding a large positive effect at very short distances, with no effect at larger distances.},
-	pages = {1529--1561},
-	number = {5},
-	journaltitle = {Econometrica},
-	author = {Pollmann, Michael},
-	urldate = {2026-11-10},
-	date = {2026},
-	langid = {english},
-	keywords = {Causal inference, convolutional neural networks, design-based, ideal experiment, machine learning, spatial treatments},
-	file = {Full Text PDF:/Users/alexandredumas-richer/Zotero/storage/E3M4CD82/Pollmann - 2026 - Causal Inference for Spatial Treatments.pdf:application/pdf;Snapshot:/Users/alexandredumas-richer/Zotero/storage/SKH7C4Y3/ECTA21571.html:text/html},
+  author       = {Pollmann, Michael},
+  title        = {Causal Inference for Spatial Treatments},
+  journaltitle = {Econometrica},
+  volume       = {94},
+  number       = {5},
+  pages        = {1529--1561},
+  date         = {2026},
+  doi          = {10.3982/ECTA21571},
+  langid       = {english},
+}
+
+% ===========================================================================
+% 2. Amenities, public investment and private investment
+%    (Intro, "Contribution: amenities and private investment")
+% ===========================================================================
+
+@article{helms_understanding_2003,
+  author       = {Helms, Andrew C.},
+  title        = {Understanding Gentrification: An Empirical Analysis of the
+                  Determinants of Urban Housing Renovation},
+  journaltitle = {Journal of Urban Economics},
+  volume       = {54},
+  number       = {3},
+  pages        = {474--498},
+  date         = {2003},
+  doi          = {10.1016/S0094-1190(03)00081-0},
+}
+
+@article{rossi-hansberg_housing_2010,
+  author       = {Rossi-Hansberg, Esteban and Sarte, Pierre-Daniel and Owens, III, Raymond},
+  title        = {Housing Externalities},
+  journaltitle = {Journal of Political Economy},
+  volume       = {118},
+  number       = {3},
+  pages        = {485--535},
+  date         = {2010},
+  doi          = {10.1086/653138},
+}
+
+@article{diamond_who_2019,
+  author       = {Diamond, Rebecca and McQuade, Tim},
+  title        = {Who Wants Affordable Housing in Their Backyard? {An} Equilibrium
+                  Analysis of Low-Income Property Development},
+  journaltitle = {Journal of Political Economy},
+  volume       = {127},
+  number       = {3},
+  pages        = {1063--1117},
+  date         = {2019},
+  doi          = {10.1086/701354},
+}
+
+@article{asquith_local_2023,
+  author       = {Asquith, Brian J. and Mast, Evan and Reed, Davin},
+  title        = {Local Effects of Large New Apartment Buildings in Low-Income Areas},
+  journaltitle = {Review of Economics and Statistics},
+  volume       = {105},
+  number       = {2},
+  pages        = {359--375},
+  date         = {2023},
+  doi          = {10.1162/rest_a_01055},
+}
+
+% ===========================================================================
+% 3. Methods
+% ===========================================================================
+
+% Event-study estimator (Sec. 4, "Estimating equation"; fixest::sunab)
+@article{sun_estimating_2021,
+  author       = {Sun, Liyang and Abraham, Sarah},
+  title        = {Estimating Dynamic Treatment Effects in Event Studies with
+                  Heterogeneous Treatment Effects},
+  journaltitle = {Journal of Econometrics},
+  volume       = {225},
+  number       = {2},
+  pages        = {175--199},
+  date         = {2021},
+  doi          = {10.1016/j.jeconom.2020.09.006},
+}
+
+% DiD design reference followed by analysis/01_did_ring_permits.R (Sec. 5.2)
+@article{baker_difference_2026,
+  author       = {Baker, Andrew and Callaway, Brantly and Cunningham, Scott and
+                  Goodman-Bacon, Andrew and Sant'Anna, Pedro H. C.},
+  title        = {Difference-in-Differences Designs: A Practitioner's Guide},
+  journaltitle = {Journal of Economic Literature},
+  volume       = {64},
+  number       = {2},
+  pages        = {498--557},
+  date         = {2026},
+  doi          = {10.1257/jel.20251650},
+}
+
+% "One sentence on why not two-way fixed effects" (Sec. 4)
+@article{goodman-bacon_difference_2021,
+  author       = {Goodman-Bacon, Andrew},
+  title        = {Difference-in-Differences with Variation in Treatment Timing},
+  journaltitle = {Journal of Econometrics},
+  volume       = {225},
+  number       = {2},
+  pages        = {254--277},
+  date         = {2021},
+  doi          = {10.1016/j.jeconom.2021.03.014},
+}
+
+@article{dechaisemartin_two-way_2020,
+  author       = {{de Chaisemartin}, Clément and D'Haultfœuille, Xavier},
+  title        = {Two-Way Fixed Effects Estimators with Heterogeneous Treatment Effects},
+  journaltitle = {American Economic Review},
+  volume       = {110},
+  number       = {9},
+  pages        = {2964--2996},
+  date         = {2020},
+  doi          = {10.1257/aer.20181169},
+}
+
+% Wild cluster bootstrap with few clusters, Webb weights (Sec. 4, "Inference")
+@article{cameron_bootstrap-based_2008,
+  author       = {Cameron, A. Colin and Gelbach, Jonah B. and Miller, Douglas L.},
+  title        = {Bootstrap-Based Improvements for Inference with Clustered Errors},
+  journaltitle = {Review of Economics and Statistics},
+  volume       = {90},
+  number       = {3},
+  pages        = {414--427},
+  date         = {2008},
+  doi          = {10.1162/rest.90.3.414},
+}
+
+@article{webb_reworking_2023,
+  author       = {Webb, Matthew D.},
+  title        = {Reworking Wild Bootstrap-Based Inference for Clustered Errors},
+  journaltitle = {Canadian Journal of Economics},
+  volume       = {56},
+  number       = {3},
+  pages        = {839--858},
+  date         = {2023},
+  doi          = {10.1111/caje.12661},
+}
+
+@article{mackinnon_cluster-robust_2023,
+  author       = {MacKinnon, James G. and Nielsen, Morten Ørregaard and Webb, Matthew D.},
+  title        = {Cluster-Robust Inference: A Guide to Empirical Practice},
+  journaltitle = {Journal of Econometrics},
+  volume       = {232},
+  number       = {2},
+  pages        = {272--299},
+  date         = {2023},
+  doi          = {10.1016/j.jeconom.2022.04.001},
+}
+
+% Normalized differences in the balance table (tab:balance)
+@book{imbens_causal_2015,
+  author    = {Imbens, Guido W. and Rubin, Donald B.},
+  title     = {Causal Inference for Statistics, Social, and Biomedical Sciences:
+               An Introduction},
+  publisher = {Cambridge University Press},
+  location  = {Cambridge},
+  date      = {2015},
+  doi       = {10.1017/CBO9781139025751},
+}
+
+% ===========================================================================
+% 4. Data sources (Sec. 3, "Sources")
+% ===========================================================================
+
+@dataset{montreal_pietonnisation_2017,
+  author       = {{Ville de Montréal}},
+  title        = {Projets de piétonnisation},
+  note         = {Catalog of pedestrianization projects, last updated June 2017},
+  organization = {Portail des données ouvertes de Montréal},
+  date         = {2017},
+  langid       = {french},
+}
+
+@dataset{montreal_geobase,
+  author       = {{Ville de Montréal}},
+  title        = {Géobase -- réseau routier},
+  organization = {Portail des données ouvertes de Montréal},
+  url          = {https://donnees.montreal.ca/dataset/geobase},
+  langid       = {french},
+}
+
+@dataset{montreal_permis_construction,
+  author       = {{Ville de Montréal}},
+  title        = {Permis de construction},
+  organization = {Portail des données ouvertes de Montréal},
+  url          = {https://donnees.montreal.ca/dataset/permis-construction},
+  langid       = {french},
+}
+
+@dataset{montreal_adresses_ponctuelles,
+  author       = {{Ville de Montréal}},
+  title        = {Adresses ponctuelles},
+  organization = {Portail des données ouvertes de Montréal},
+  url          = {https://donnees.montreal.ca/dataset/adresses-ponctuelles},
+  langid       = {french},
+}
+
+@dataset{montreal_limites_administratives,
+  author       = {{Ville de Montréal}},
+  title        = {Limites administratives de l'agglomération de Montréal
+                  (arrondissements et villes liées)},
+  organization = {Portail des données ouvertes de Montréal},
+  url          = {https://donnees.montreal.ca/dataset/limites-administratives-agglomeration},
+  langid       = {french},
+}
+
+@dataset{statcan_census_2006,
+  author       = {{Statistics Canada}},
+  title        = {2006 Census of Population},
+  note         = {Dissemination-area data, retrieved through the CensusMapper API},
+  location     = {Ottawa},
+  date         = {2007},
+}
+
+@misc{openstreetmap,
+  author       = {{OpenStreetMap contributors}},
+  title        = {{OpenStreetMap}},
+  note         = {Montreal metro stations and tracks, retrieved through the Overpass API},
+  url          = {https://www.openstreetmap.org},
+}
+
+@online{montreal_rues_pietonnes,
+  author       = {{Ville de Montréal}},
+  title        = {Rues piétonnes},
+  date         = {2026-06-29},
+  url          = {https://montreal.ca/sujets/rues-pietonnes},
+  urldate      = {2026-12-16},
+  langid       = {french},
+}
+
+% ===========================================================================
+% 5. Software
+% ===========================================================================
+
+@software{rcoreteam_r_2023,
+  author       = {{R Core Team}},
+  title        = {R: A Language and Environment for Statistical Computing},
+  version      = {4.3.2},
+  organization = {R Foundation for Statistical Computing},
+  location     = {Vienna},
+  date         = {2023},
+  url          = {https://www.R-project.org/},
+}
+
+@techreport{berge_efficient_2018,
+  author      = {Bergé, Laurent},
+  title       = {Efficient Estimation of Maximum Likelihood Models with Multiple
+                 Fixed-Effects: The {R} Package {FENmlm}},
+  institution = {Center for Research in Economic Analysis, University of Luxembourg},
+  type        = {CREA Discussion Paper},
+  number      = {13},
+  date        = {2018},
+  note        = {Reference for the \texttt{fixest} package},
+}
+
+@article{ho_matchit_2011,
+  author       = {Ho, Daniel E. and Imai, Kosuke and King, Gary and Stuart, Elizabeth A.},
+  title        = {{MatchIt}: Nonparametric Preprocessing for Parametric Causal Inference},
+  journaltitle = {Journal of Statistical Software},
+  volume       = {42},
+  number       = {8},
+  pages        = {1--28},
+  date         = {2011},
+  doi          = {10.18637/jss.v042.i08},
+}
+
+@software{falbel_torch,
+  author       = {Falbel, Daniel and Luraschi, Javier},
+  title        = {torch: Tensors and Neural Networks with {GPU} Acceleration},
+  version      = {0.15.1},
+  note         = {R package},
+  url          = {https://CRAN.R-project.org/package=torch},
+}
+
+@article{pebesma_simple_2018,
+  author       = {Pebesma, Edzer},
+  title        = {Simple Features for {R}: Standardized Support for Spatial Vector Data},
+  journaltitle = {The R Journal},
+  volume       = {10},
+  number       = {1},
+  pages        = {439--446},
+  date         = {2018},
+  doi          = {10.32614/RJ-2018-009},
+}
+
+@software{hijmans_terra,
+  author       = {Hijmans, Robert J.},
+  title        = {terra: Spatial Data Analysis},
+  version      = {1.8.54},
+  note         = {R package},
+  url          = {https://CRAN.R-project.org/package=terra},
+}
+
+@software{vonbergmann_cancensus,
+  author       = {von Bergmann, Jens and Shkolnik, Dmitry and Jacobs, Aaron},
+  title        = {cancensus: {R} Package to Access, Retrieve, and Work with
+                  {Canadian} Census Data and Geography},
+  note         = {R package},
+  url          = {https://mountainmath.github.io/cancensus/},
 }
