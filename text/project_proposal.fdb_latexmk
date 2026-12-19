@@ -1,13 +1,14 @@
 # Fdb version 4
-["biber project_proposal"] 0 "project_proposal.bcf" "project_proposal.bbl" "project_proposal" 1794886409.0365 -1
-  "project_proposal.bcf" 1794886408.90931 108760 98db899a041764d6f704e76dc6bb1c51 "pdflatex"
-  "refs.bib" 1794798861.37756 3636 2f73e1770937198dda736d3cded9148a ""
+["bibtex project_proposal"] 1797476075.56648 "project_proposal.aux" "project_proposal.bbl" "project_proposal" 1797476080.89648 0
+  "./project_proposal-blx.bib" 1797476080.24517 342 73514f57ec3137b3b33c6de31c0e88f7 ""
+  "./refs.bib" 1797475278.88728 11668 b10aeb9a1b53e28c3f3c8a1a59f6864e ""
+  "/Users/alexandredumas-richer/Library/texmf/bibtex/bst/biblatex/biblatex.bst" 1752177141 65510 9a2a51799b543ff279b8ea2dd91ec499 ""
+  "project_proposal.aux" 1797476080.24244 1015 8d7353e0368ff5a64fb4b4aecd14a427 "pdflatex"
   (generated)
   "project_proposal.bbl"
   "project_proposal.blg"
   (rewritten before read)
-["pdflatex"] 1794886407.02703 "/Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text/project_proposal.tex" "project_proposal.pdf" "project_proposal" 1794886409.03721 0
-  "/Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text/project_proposal.tex" 1794886406.73941 6067 7b74536f3ea7dd7c65b879f1f7e649f5 ""
+["pdflatex"] 1797476078.29363 "project_proposal.tex" "project_proposal.pdf" "project_proposal" 1797476080.89854 0
   "/Users/alexandredumas-richer/Library/texlive/2026/texmf-var/fonts/pk/ljfour/public/bbm/bbm10.600pk" 1794162608.39876 6964 e8cb86896b5b258fa5b18ea3994665e5 ""
   "/Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm10.tfm" 1227036886 560 39fd35b5e4a6aca3672660cc548ba860 ""
   "/Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm5.tfm" 1227036886 556 9c04e2d7f25768427a52589d484d3199 ""
@@ -22,6 +23,7 @@
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/biblatex.cfg" 1342308459 69 249fa6df04d948e51b6d5c67bea30c42 ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/biblatex.def" 1790278195 96840 9bf75e82127c33d5f019bb3d6cbf0e25 ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/biblatex.sty" 1790278195 538412 42d6705d84792e862d5392f2475b45d1 ""
+  "/Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-bibtex.def" 1711143581 24631 789de012232a8f2f0db747532fee5960 ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-case-expl3.sty" 1786737443 10115 aa284eca4db49245943424f44a212d64 ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-compat.def" 1643926307 13919 5426dbe90e723f089052b4e908b56ef9 ""
   "/Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-dm.def" 1711143581 32761 18d14e3b502c120f79b2184de4e21d14 ""
@@ -106,15 +108,14 @@
   "/usr/local/texlive/2026/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1789414013 5573038 b99aad5e4898a9034e953632f940512b ""
   "/usr/local/texlive/2026/texmf-var/web2c/pdftex/pdflatex.fmt" 1774209607 3636776 dc5fa9b6b1453b9d196cd42edf876004 ""
   "/usr/local/texlive/2026/texmf.cnf" 1774209515 577 648cd9f92f9c0eac486f4c71c85cfbbe ""
-  "project_proposal.aux" 1794886408.90662 731 3f19b0d0b1121d5cf399c29121fb4c37 "pdflatex"
-  "project_proposal.bbl" 1794798874.40547 7161 40bfab10fe1e95cce7fe8b88dca47f5a "biber project_proposal"
-  "project_proposal.out" 1794886408.40346 0 d41d8cd98f00b204e9800998ecf8427e "pdflatex"
-  "project_proposal.run.xml" 1794886408.91074 2423 453a520ae276aa4da24a2b62de435e41 "pdflatex"
-  "project_proposal.tex" 1794886406.73941 6067 7b74536f3ea7dd7c65b879f1f7e649f5 ""
-  "refs.bib" 1794798861.37756 3636 2f73e1770937198dda736d3cded9148a ""
+  "project_proposal.aux" 1797476080.24244 1015 8d7353e0368ff5a64fb4b4aecd14a427 "pdflatex"
+  "project_proposal.bbl" 1797476075.75442 2433 82df11ec2f6ce43f933253b278e05739 "bibtex project_proposal"
+  "project_proposal.out" 1797476079.74221 0 d41d8cd98f00b204e9800998ecf8427e "pdflatex"
+  "project_proposal.run.xml" 1797476080.24644 2664 ccb1e38629eecbde5154785403fb3be1 "pdflatex"
+  "project_proposal.tex" 1797476036.08102 6068 b80e0c87731f161815c8101958a7e319 ""
   (generated)
+  "project_proposal-blx.bib"
   "project_proposal.aux"
-  "project_proposal.bcf"
   "project_proposal.log"
   "project_proposal.out"
   "project_proposal.pdf"

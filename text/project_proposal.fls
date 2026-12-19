@@ -2,7 +2,7 @@ PWD /Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text
 INPUT /usr/local/texlive/2026/texmf.cnf
 INPUT /usr/local/texlive/2026/texmf-dist/web2c/texmf.cnf
 INPUT /usr/local/texlive/2026/texmf-var/web2c/pdftex/pdflatex.fmt
-INPUT /Users/alexandredumas-richer/Documents/UBC/Winter Term 1/street-invest/text/project_proposal.tex
+INPUT project_proposal.tex
 OUTPUT project_proposal.log
 INPUT /usr/local/texlive/2026/texmf-dist/tex/latex/base/article.cls
 INPUT /usr/local/texlive/2026/texmf-dist/tex/latex/base/article.cls
@@ -60,6 +60,9 @@ INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-dm.def
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-compat.def
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-compat.def
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-compat.def
+INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-bibtex.def
+INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-bibtex.def
+INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/blx-bibtex.def
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/biblatex.def
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/biblatex.def
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/biblatex.def
@@ -152,7 +155,7 @@ INPUT /usr/local/texlive/2026/texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/lbx/english.lbx
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/lbx/english.lbx
 INPUT /Users/alexandredumas-richer/Library/texmf/tex/latex/biblatex/lbx/english.lbx
-OUTPUT project_proposal.bcf
+OUTPUT project_proposal-blx.bib
 INPUT project_proposal.bbl
 INPUT ./project_proposal.bbl
 INPUT ./project_proposal.bbl
@@ -190,9 +193,9 @@ INPUT /usr/local/texlive/2026/texmf-dist/tex/latex/bbm-macros/ubbm.fd
 INPUT /Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm10.tfm
 INPUT /Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm7.tfm
 INPUT /Users/alexandredumas-richer/Library/texmf/fonts/tfm/public/bbm/bbm5.tfm
-INPUT /usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmti10.tfm
 INPUT /usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmcsc10.tfm
 INPUT /usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmtt10.tfm
+INPUT /usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmti10.tfm
 INPUT project_proposal.aux
 INPUT ./project_proposal.out
 INPUT ./project_proposal.out

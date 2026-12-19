@@ -6,7 +6,7 @@
 %   Rscript figures/map_projects.R         (project map)
 %   Rscript figures/map_matched_zones.R    (matched-zones map)
 %   Rscript analysis/04_matched_es_addresses.R  (event-study figures)
-% Material dropped from the paper (the segment-level ring DiD) is in archive.tex.
+% Material dropped from the paper (the segment-level ring DiD) is in archive/archive.tex (git-ignored).
 % Compile from this folder: latexmk -pdf main.tex
 
 \documentclass[12pt]{article}
@@ -54,7 +54,7 @@
 \newcommand{\pages}[1]{\par\noindent\textcolor{gray}{\textsf{Target length: #1}}\par}
 
 % --- References -------------------------------------------------------------
-\usepackage[backend=biber, style=authoryear, natbib, maxcitenames=2,
+\usepackage[backend=bibtex, style=authoryear, natbib, maxcitenames=2,
             uniquename=false, uniquelist=false]{biblatex}
 \addbibresource{refs.bib}
 
